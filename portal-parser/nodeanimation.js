@@ -4,6 +4,7 @@
  */
 import gsap from 'gsap';
 import { getEdgePath } from './src/core/graph-data.js';
+import { startSelectionPulse, stopSelectionPulse } from './src/core/selection-pulse.js';
 
 /* 1. Animation Constants & Tokens */
 const TRAIL_STEP_SECONDS = 0.15;
@@ -23,6 +24,7 @@ export function clearAllNodeHighlights(svgElement, { getGraphNodes, getGraphEdge
     const allNodes = getGraphNodes(svgElement);
     const allEdges = getGraphEdges(svgElement);
 
+    stopSelectionPulse(svgElement);
     gsap.killTweensOf(svgElement.querySelectorAll('rect, polygon, circle, ellipse, path, g.node, g.edgePath, text, tspan, span, div'));
 
     // Reset nodes and shapes
@@ -96,6 +98,7 @@ export function animateNodeSelection(selectedCourseCode, context) {
     if (activeSelectionTimeline) {
         activeSelectionTimeline.kill();
     }
+    stopSelectionPulse(svgElement);
 
     const prereqMaxDepth = context.prereqMaxDepth ?? Infinity;
     const { visitedNodes, visitedEdges } = context.collectPrerequisiteChain(selectedCourseCode, prereqMaxDepth);
@@ -234,13 +237,7 @@ function applyActiveNodeState(nodeElement, shape, textElements, timeline, distan
     }, arrivalDelay);
 
     if (distance === 0 && !prefersReducedMotion.matches) {
-        timeline.to(shape, {
-            scale: 1.07,
-            repeat: -1,
-            yoyo: true,
-            ease: 'power1.inOut',
-            duration: 0.8
-        }, arrivalDelay);
+        timeline.call(() => startSelectionPulse(shape), null, arrivalDelay + 0.3);
     }
 }
 

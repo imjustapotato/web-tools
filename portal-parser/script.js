@@ -1335,12 +1335,12 @@ wrapper.addEventListener('touchstart', (e) => {
         finishNodeDrag();
         pinchStartDistance = Math.hypot(secondTouch.clientX - firstTouch.clientX, secondTouch.clientY - firstTouch.clientY);
         pinchStartScale = scale;
+        wrapper.classList.add('is-panning');
     } else {
         pressX = firstTouch.clientX;
         pressY = firstTouch.clientY;
         panning = true;
         didPan = false;
-        wrapper.classList.add('is-panning');
     }
 }, { passive: true });
 
@@ -1365,6 +1365,7 @@ wrapper.addEventListener('touchmove', (e) => {
             startX = firstTouch.clientX - pointX;
             startY = firstTouch.clientY - pointY;
             didPan = true;
+            wrapper.classList.add('is-panning');
         }
         e.preventDefault();
         pointX = firstTouch.clientX - startX;

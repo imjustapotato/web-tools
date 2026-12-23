@@ -26,6 +26,7 @@
     --graph-pending: var(--warning);
     --graph-failed: var(--danger);
     --graph-badge-ink: #020d10;
+    --graph-badge-strength: 100%;
 }
 
 :root[data-theme="light"] {
@@ -59,7 +60,7 @@
 
 .custom-engine-svg .node {
     cursor: pointer;
-    transition: opacity 300ms ease;
+    transition: fill-opacity 300ms ease, stroke-opacity 300ms ease;
 }
 
 /* Child selectors throughout, so a node's state never recolors the badges inside it */
@@ -79,7 +80,7 @@
 }
 
 .custom-engine-svg .edge {
-    transition: opacity 300ms ease;
+    transition: stroke-opacity 300ms ease;
 }
 
 .custom-engine-svg .edge > path {
@@ -114,18 +115,37 @@
 }
 
 /* Dimming is a class and never a tween, so an interrupted animation cannot leave it stuck.
-   The root class turns it on; the chain and trace classes keep their elements lit. */
+   The root class turns it on; the chain and trace classes keep their elements lit.
+   The paint fades, not the elements: while plain opacity fades, every element gets a drawing layer
+   of its own, over a hundred at once, and a phone freezes on them. */
 .custom-engine-svg:is(.has-active-selection, .has-active-trace) .node {
-    opacity: 0.28;
+    fill-opacity: 0.28;
+    stroke-opacity: 0.28;
 }
 
 .custom-engine-svg:is(.has-active-selection, .has-active-trace) .edge {
-    opacity: 0.1;
+    stroke-opacity: 0.1;
 }
 
 .custom-engine-svg.has-active-selection :is(.node--in-chain, .edge--in-chain),
 .custom-engine-svg.has-active-trace :is(.node--in-trace, .edge--in-trace) {
-    opacity: 1;
+    fill-opacity: 1;
+    stroke-opacity: 1;
+}
+
+/* A see-through badge would show the border of its subject, so only the colors of badges fade */
+.custom-engine-svg:is(.has-active-selection, .has-active-trace) .node:not(.node--in-chain, .node--in-trace) .node-badge {
+    --graph-badge-strength: 28%;
+}
+
+/* Arrowheads do not take over the opacity of their link */
+.custom-engine-svg:is(.has-active-selection, .has-active-trace) .edge:not(.edge--in-chain, .edge--in-trace) > path {
+    marker-end: none;
+}
+
+/* The running dashes redraw their layer on every frame, so the glowing subjects get another one */
+.custom-engine-svg:is(.has-active-selection, .has-active-trace) .nodes-layer {
+    will-change: opacity;
 }
 
 .custom-engine-svg .edge--hover-linked > path {
@@ -175,6 +195,16 @@
     to { stroke-dashoffset: -36; }
 }
 
+.selection-pulse {
+    /* It can be removed while a finger is down, and a touch that began on it would then never end */
+    pointer-events: none;
+    animation: selection-pulse 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes selection-pulse {
+    from { opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
     .custom-engine-svg :is(.edge--flowing, .edge--in-trace) > path {
         animation: none;
@@ -183,49 +213,58 @@
 }
 
 /* Corner badges: the subject state at the top right, the neutral year/term pill at the top left */
+.custom-engine-svg .node-badge {
+    fill-opacity: 1;
+    stroke-opacity: 1;
+}
+
+.custom-engine-svg .node-badge * {
+    transition: fill 300ms ease, stroke 300ms ease;
+}
+
 .custom-engine-svg .node-badge circle {
     stroke: var(--graph-canvas);
     stroke-width: 1.5;
 }
 
 .custom-engine-svg .node-badge--passed circle {
-    fill: var(--graph-passed);
+    fill: color-mix(in srgb, var(--graph-passed) var(--graph-badge-strength), var(--graph-canvas));
 }
 
 .custom-engine-svg .node-badge--active circle {
-    fill: var(--graph-active);
+    fill: color-mix(in srgb, var(--graph-active) var(--graph-badge-strength), var(--graph-canvas));
 }
 
 /* The ring keeps the empty half visible as part of the badge */
 .custom-engine-svg .node-badge--pending circle {
-    fill: var(--graph-pending);
-    stroke: var(--graph-pending);
+    fill: color-mix(in srgb, var(--graph-pending) var(--graph-badge-strength), var(--graph-canvas));
+    stroke: color-mix(in srgb, var(--graph-pending) var(--graph-badge-strength), var(--graph-canvas));
 }
 
 .custom-engine-svg .node-badge--failed circle {
-    fill: var(--graph-failed);
+    fill: color-mix(in srgb, var(--graph-failed) var(--graph-badge-strength), var(--graph-canvas));
 }
 
 .custom-engine-svg .node-badge__line {
     fill: none;
-    stroke: var(--graph-badge-ink);
+    stroke: color-mix(in srgb, var(--graph-badge-ink) var(--graph-badge-strength), var(--graph-canvas));
     stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
 .custom-engine-svg .node-badge__fill {
-    fill: var(--graph-badge-ink);
+    fill: color-mix(in srgb, var(--graph-badge-ink) var(--graph-badge-strength), var(--graph-canvas));
 }
 
 .custom-engine-svg .node-badge--year-term rect {
     fill: var(--graph-canvas);
-    stroke: var(--graph-node-stroke);
+    stroke: color-mix(in srgb, var(--graph-node-stroke) var(--graph-badge-strength), var(--graph-canvas));
     stroke-width: 1;
 }
 
 .custom-engine-svg .node-badge--year-term text {
-    fill: var(--graph-code);
+    fill: color-mix(in srgb, var(--graph-code) var(--graph-badge-strength), var(--graph-canvas));
     font-size: 9px;
     font-weight: 600;
     font-family: 'Open Sans', sans-serif;

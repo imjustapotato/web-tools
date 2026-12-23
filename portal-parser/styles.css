@@ -437,6 +437,8 @@ body.modal-open .home-fab {
     flex-direction: column;
     min-height: 22rem;
     overflow: hidden;
+    /* A hidden overflow can still scroll, for example while a finger selects text, and that moves every button in here */
+    overflow: clip;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);
     background: var(--graph-canvas);
@@ -501,6 +503,10 @@ body.modal-open .home-fab {
     pointer-events: none;
     /* zoomAt() and placeGraph() count from the top-left corner */
     transform-origin: 0 0;
+    /* Holding a subject to drag it must not select its text */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
 }
 
 [data-app-state="loaded"] #graph-container svg {
@@ -542,8 +548,10 @@ body.modal-open .home-fab {
     transition: transform 75ms ease-out;
 }
 
+/* A graph that follows the pointer moves as one finished picture instead of being redrawn at every step */
 [data-app-state="full-view"] .graph-wrapper.is-panning .graph-container {
     transition: none;
+    will-change: transform;
 }
 
 [data-app-state="full-view"] .preview-card-header,
