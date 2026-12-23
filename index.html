@@ -134,25 +134,13 @@
 
         </div>
 
-        <!-- Mobile Layout (Visible only on mobile screen widths) -->
-        <div class="mobile-layout-wrapper" id="mobile-layout-container">
-            <div class="mobile-intro">
-                <p class="eyebrow">Kenn's Workspace</p>
-                <h1>Web Tools</h1>
-                <p class="hero-copy">Pick a tool that fits your need. I will add more tools as I develop them.</p>
-            </div>
-
-            <div class="tool-grid">
-                <!-- Dynamically populated from toolsData on page load -->
-            </div>
-        </div>
-
         <!-- Hub Stage: groups the hero panel + dock so one transform slides them
              together (centered on load, top on select). -->
         <div class="hub-stage" id="hub-stage">
 
-            <!-- Welcome Intro: glass panel on load, collapses to a slim header on select -->
+            <!-- Welcome Intro: glass panel on load, morphs into a slim header on select -->
             <div class="hero-intro" id="hero-intro-content">
+                <span class="intro-glass" aria-hidden="true"></span>
                 <p class="eyebrow">Kenn's Workspace</p>
                 <h1>Web Tools</h1>
                 <p class="hero-copy">Pick a tool that fits your need. I will add more tools as I develop them.</p>
@@ -165,7 +153,7 @@
                         <span class="dock-surface">
                             <button class="dock-select-btn" aria-label="Select Schedule Plotter">
                                 <img class="dock-icon" src="./schedule-visualizer/assets/icon/logo512.png" alt="">
-                                <span class="dock-label">Schedule Plotter</span>
+                                <span class="dock-label" data-short="Plotter">Schedule Plotter</span>
                             </button>
                         </span>
                         <div class="dock-launch-tooltip">
@@ -185,7 +173,7 @@
                         <span class="dock-surface">
                             <button class="dock-select-btn" aria-label="Select Pre-requisite Mapping">
                                 <img class="dock-icon" src="./portal-parser/assets/logo/logo512.png" alt="">
-                                <span class="dock-label">Pre-requisite Mapping</span>
+                                <span class="dock-label" data-short="Mapping">Pre-requisite Mapping</span>
                             </button>
                         </span>
                         <div class="dock-launch-tooltip">
@@ -205,7 +193,7 @@
                         <span class="dock-surface">
                             <button class="dock-select-btn" aria-label="Select Active-Page Utility">
                                 <img class="dock-icon" src="./src/assets/icons/active-page-utility.png" alt="">
-                                <span class="dock-label">Active-Page Utility</span>
+                                <span class="dock-label" data-short="Active Page">Active-Page Utility</span>
                             </button>
                         </span>
                         <div class="dock-launch-tooltip">
@@ -225,7 +213,7 @@
                         <span class="dock-surface">
                             <button class="dock-select-btn" aria-label="Select Web Tools Companion">
                                 <img class="dock-icon" src="./src/assets/icons/companion-page.png" alt="">
-                                <span class="dock-label">Web Tools Companion</span>
+                                <span class="dock-label" data-short="Companion">Web Tools Companion</span>
                             </button>
                         </span>
                         <div class="dock-launch-tooltip">
@@ -245,18 +233,31 @@
                         <span class="dock-surface">
                             <button class="dock-select-btn" aria-label="Select Tracer Toolkit">
                                 <img class="dock-icon" src="./src/assets/icons/pka-toolkit.png" alt="">
-                                <span class="dock-label">Tracer Toolkit</span>
+                                <span class="dock-label" data-short="Tracer">Tracer Toolkit</span>
                             </button>
                         </span>
                         <div class="dock-launch-tooltip">
-                            <a href="#" class="dock-launch-link btn-disabled" aria-disabled="true" style="pointer-events: none" aria-label="Launch Tracer Toolkit Directly">
+                            <a class="dock-launch-link btn-disabled" aria-disabled="true" style="pointer-events: none" aria-label="Launch Tracer Toolkit Directly">
                                 <span class="iconify" data-icon="mdi:rocket-launch-outline" aria-hidden="true"></span>
                                 <span>Probably</span>
                             </a>
                         </div>
                         <span class="dock-tooltip">
                             <span class="tooltip-title">Tracer Toolkit</span>
-                            <span class="tooltip-meta">v0.6.0-beta • Native, Web, CLI</span>
+                            <span class="tooltip-meta">v0.7.0-beta • Native, Web, CLI</span>
+                        </span>
+                    </div>
+
+                    <div class="dock-item" data-tool="all-tools">
+                        <span class="dock-surface">
+                            <button class="dock-select-btn" aria-label="Show all tools">
+                                <svg class="dock-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                    <circle cx="5" cy="5" r="2.2" /><circle cx="12" cy="5" r="2.2" /><circle cx="19" cy="5" r="2.2" />
+                                    <circle cx="5" cy="12" r="2.2" /><circle cx="12" cy="12" r="2.2" /><circle cx="19" cy="12" r="2.2" />
+                                    <circle cx="5" cy="19" r="2.2" /><circle cx="12" cy="19" r="2.2" /><circle cx="19" cy="19" r="2.2" />
+                                </svg>
+                                <span class="dock-label">All tools</span>
+                            </button>
                         </span>
                     </div>
                 </nav>
@@ -277,20 +278,26 @@
 
                         <h3 class="features-header">Key Features</h3>
                         <ul class="preview-features" id="prev-features"></ul>
-
-                        <div class="preview-actions">
-                            <a href="#" class="btn btn-plot" id="prev-launch-btn">
-                                <span class="iconify btn-icon" data-icon="mdi:rocket-launch-outline"></span>
-                                <span id="prev-launch-text">Launch Tool</span>
-                            </a>
-                            <div class="platform-tags" id="prev-tags"></div>
-                        </div>
                     </div>
 
                     <!-- Visual mockup canvas -->
                     <div class="preview-visual">
                         <div class="visual-canvas" id="prev-visual-canvas"></div>
                     </div>
+
+                    <div class="preview-actions">
+                        <a href="#" class="btn btn-plot" id="prev-launch-btn">
+                            <span class="iconify btn-icon" data-icon="mdi:rocket-launch-outline"></span>
+                            <span id="prev-launch-text">Launch Tool</span>
+                        </a>
+                        <div class="platform-tags" id="prev-tags"></div>
+                    </div>
+                </div>
+
+                <!-- Filled by home.js; shown in place of the preview by the All tools button -->
+                <div class="tool-list">
+                    <h2 class="preview-title">All tools</h2>
+                    <div class="tool-groups" id="tool-groups"></div>
                 </div>
             </div>
         </section>
@@ -308,8 +315,9 @@
 
     <script defer src="/_vercel/insights/script.js"></script>
     <script defer src="/_vercel/speed-insights/script.js"></script>
-    <script type="module" src="./src/scripts/page-transition.js"></script>
+    <!-- home.js goes first: page-transition.js only animates links that already exist -->
     <script type="module" src="./src/scripts/home.js"></script>
+    <script type="module" src="./src/scripts/page-transition.js"></script>
 </body>
 
 </html>

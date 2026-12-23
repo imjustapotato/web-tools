@@ -1,11 +1,13 @@
 import gsap from 'gsap';
 import '@iconify/iconify';
+import { startAuroraCanvas } from './aurora-canvas.js';
 
 // Tools Metadata Database
 const toolsData = {
   "schedule-plotter": {
     kicker: "Planner",
     title: "Schedule Plotter",
+    tagline: "Plot your classes and spot conflicts",
     description: "Plot class schedules, check conflict matches, and spot overlaps or dead hours beforehand. Built local-first with support for local saves, JSON exports, and PNG image downloads. Seamlessly integrates with the companion extension for auto-plotting.",
     features: [
       "Visual weekly calendar grid",
@@ -20,16 +22,14 @@ const toolsData = {
     previewType: "schedule",
     disabled: false,
     screenshots: [
-      "./screenshots/schedule-plotter/visualizer.png",
-      "./screenshots/schedule-plotter/visualizer-edit.png",
-      "./screenshots/schedule-plotter/plotter.png",
-      "./screenshots/schedule-plotter/plotter-new.png",
-      "./screenshots/schedule-plotter/plotter-v2.3.1.png"
+      "./screenshots/schedule-plotter/plotter-v2.4.0-dark.webp",
+      "./screenshots/schedule-plotter/plotter-v2.4.0-light.webp"
     ]
   },
   "portal-parser": {
     kicker: "Parser",
     title: "Pre-requisite Mapping",
+    tagline: "See what each subject requires",
     description: "Know your curriculum pre-requisites, plan ahead towards your target subjects like Capstone, Thesis, and OJT. Extracts and visualizes the pre-requisite tree from the portal's curriculum page, highlighting locked and unlocked subjects based on your current progress. Provides a Mermaid code export for easy sharing and documentation.",
     features: [
       "Interactive Graph visualization",
@@ -44,14 +44,14 @@ const toolsData = {
     previewType: "parser",
     disabled: false,
     screenshots: [
-      "./screenshots/portal-parser/prereq.png",
-      "./screenshots/portal-parser/prereq-tree.png",
-      "./screenshots/portal-parser/mapping.png"
+      "./screenshots/portal-parser/mapping-v2.1.1-dark.webp",
+      "./screenshots/portal-parser/mapping-v2.1.1-light.webp"
     ]
   },
   "active-page-utility": {
     kicker: "Extension",
     title: "Active-Page Utility",
+    tagline: "Keeps tabs active when you switch away",
     description: "A Browser Extension that spoofs the whitelisted domains as active tabs, preventing the detection of tab switches and backgrounding. Allowing you to change tabs without those websites knowing that you ever left their page, while you are doing something else. ;)",
     features: [
       "Bypass active tab checking",
@@ -66,13 +66,14 @@ const toolsData = {
     previewType: "utility",
     disabled: false,
     screenshots: [
-      "./screenshots/active-page-utility/apu.png",
-      "./screenshots/active-page-utility/APU-Home.png"
+      "./screenshots/active-page-utility/apu.webp",
+      "./screenshots/active-page-utility/page-v2.0.0.webp"
     ]
   },
   "companion-page": {
     kicker: "Extension",
     title: "Web Tools Companion",
+    tagline: "Syncs the school portal with the tools",
     description: "A Companion Browser Extension that integrates with the web tools to provide enhanced features and seamless connectivity. Notably includes a live schedule sync as you add or drop subjects during enrollment, or extract those schedules from SAF and have them auto-plot in the Schedule Plotter web app.",
     features: [
       "Sync OSES schedule to plotter live",
@@ -87,13 +88,14 @@ const toolsData = {
     previewType: "companion",
     disabled: false,
     screenshots: [
-      "./screenshots/companion/companion.png",
-      "./screenshots/companion/companion-home.png"
+      "./screenshots/companion/popup-v1.1.0.webp",
+      "./screenshots/companion/page-v1.1.0.webp"
     ]
   },
   "pka-toolkit": {
     kicker: "Reverse Engineering",
     title: "Tracer Toolkit",
+    tagline: "For Cisco Packet Tracer activities",
     description: "An advanced reverse engineering and analysis suite for Cisco Packet Tracer (.pka/.pkt) activities. Utilizes a high-performance Rust core to decrypt Twofish/EAX-encrypted activity files into raw XML for direct modification, bypassing manual edits on hundreds of thousands of lines of configuration. Features native/cross-platform memory injection to bypass version checks, unlock restricted interfaces, prevent activity resets, and extract network topologies into interactive graphs.",
     features: [
       "Decrypt/Encrypt .pka/.pkt activities via Twofish EAX",
@@ -110,24 +112,30 @@ const toolsData = {
     disabled: false,
     launchDisabled: true,
     screenshots: [
-      "./screenshots/tracer-toolkit/tracer-status.png",
-      "./screenshots/tracer-toolkit/tracer-convert.png",
-      "./screenshots/tracer-toolkit/tracer-inject.png",
-      "./screenshots/tracer-toolkit/tracer-mod.png"
+      "./screenshots/tracer-toolkit/tracer-status.webp",
+      "./screenshots/tracer-toolkit/tracer-convert.webp",
+      "./screenshots/tracer-toolkit/tracer-inject.webp",
+      "./screenshots/tracer-toolkit/tracer-mod.webp"
     ]
   }
 };
 
 // Select DOM Elements
 const homeShell = document.querySelector('.home-shell');
-const heroStage = document.getElementById('hub-stage');
+const heroIntro = document.getElementById('hero-intro-content');
 const heroCardPanel = document.getElementById('hero-card-panel');
 const previewPanel = document.getElementById('hub-preview-panel');
 const dockItems = document.querySelectorAll('.dock-item');
 
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let isFirstSelection = true;
+/* On a phone the dock sits at the bottom of the screen. home.css uses the same condition. */
+const phoneLayout = window.matchMedia('(max-width: 760px), (max-height: 500px)');
+
+if (phoneLayout.matches) startAuroraCanvas(document.querySelector('.aurora-curtains'), prefersReducedMotion);
+
+const ALL_TOOLS_ID = 'all-tools';
+
 let autoPeekIntervalId = null;
 let autoPeekTimeoutId1 = null;
 let autoPeekTimeoutId2 = null;
@@ -282,6 +290,20 @@ function getMockupHTML(type) {
 }
 
 // Update Preview DOM elements
+// The build fills in the versions in the dock tooltips, so they are read from there
+function getReleaseInfo(toolId) {
+  const tooltipMeta = document.querySelector(`.dock-item[data-tool="${toolId}"] .tooltip-meta`);
+  const [version, platforms] = tooltipMeta.textContent.split('•');
+  return { version: version.trim(), platforms: platforms.split(',').map(platform => platform.trim()) };
+}
+
+// Phones only show the first sentence; home.css hides the rest there
+function getDescriptionHTML(description) {
+  const [firstSentence, ...otherSentences] = description.split('. ');
+  if (otherSentences.length === 0) return description;
+  return `${firstSentence}. <span class="description-rest">${otherSentences.join('. ')}</span>`;
+}
+
 function updatePreviewContent(toolId, data) {
   // Update theme class on preview panel
   previewPanel.className = `hub-preview ${data.theme} theme-${toolId}`;
@@ -289,7 +311,7 @@ function updatePreviewContent(toolId, data) {
   // Update kicker, title, description
   document.getElementById('prev-kicker').textContent = data.kicker;
   document.getElementById('prev-title').textContent = data.title;
-  document.getElementById('prev-desc').textContent = data.description;
+  document.getElementById('prev-desc').innerHTML = getDescriptionHTML(data.description);
 
   // Render features and not-included items
   const featuresList = document.getElementById('prev-features');
@@ -300,20 +322,7 @@ function updatePreviewContent(toolId, data) {
   // Render platform badges
   const tagsContainer = document.getElementById('prev-tags');
 
-  // Retrieve version and platforms dynamically from the active dock item's tooltip
-  const dockItem = document.querySelector(`.dock-item[data-tool="${toolId}"]`);
-  const tooltipMeta = dockItem ? dockItem.querySelector('.tooltip-meta') : null;
-
-  let version = data.disabled ? "Coming Soon" : "v1.0.0";
-  let platforms = ["Web"];
-
-  if (tooltipMeta) {
-    const metaParts = tooltipMeta.textContent.split('•');
-    version = metaParts[0].trim();
-    if (metaParts[1]) {
-      platforms = metaParts[1].split(',').map(p => p.trim());
-    }
-  }
+  const { version, platforms } = getReleaseInfo(toolId);
 
   // Inject dynamic tags and version tag
   tagsContainer.innerHTML = `
@@ -325,14 +334,16 @@ function updatePreviewContent(toolId, data) {
   const launchBtn = document.getElementById('prev-launch-btn');
   const launchText = document.getElementById('prev-launch-text');
 
-  launchBtn.href = data.launchUrl;
   launchText.textContent = data.launchText;
 
   if (data.disabled || data.launchDisabled) {
+    // Without an address the keyboard skips the link too
+    launchBtn.removeAttribute('href');
     launchBtn.classList.add('btn-disabled');
     launchBtn.setAttribute('aria-disabled', 'true');
     launchBtn.style.pointerEvents = 'none';
   } else {
+    launchBtn.href = data.launchUrl;
     launchBtn.classList.remove('btn-disabled');
     launchBtn.removeAttribute('aria-disabled');
     launchBtn.style.pointerEvents = 'auto';
@@ -491,114 +502,148 @@ function updatePreviewContent(toolId, data) {
   }
 }
 
-// First selection: slide the centered stage to the top and reveal the card.
-// Uses a FLIP (First-Last-Invert-Play) so only a transform animates — the glass
-// backdrops stay crisp at rest and never re-rasterize their blur per frame.
-function openHub(toolId, data) {
-  // FIRST: record the stage position while still centered
-  const firstTop = heroStage.getBoundingClientRect().top;
-
-  // Apply the final layout instantly: stage to top, hero to compact header,
-  // card enters the flow. Glass is swapped for its flat fallback during motion.
-  homeShell.classList.add('is-animating');
-  homeShell.classList.remove('centered');
-  updatePreviewContent(toolId, data);
-
-  // Reduced motion: snap to the final state, no slide.
-  if (prefersReducedMotion) {
-    homeShell.classList.remove('is-animating');
-    heroCardPanel.classList.add('is-visible');
-    return;
+function showPanelContent(toolId) {
+  if (toolId === ALL_TOOLS_ID) {
+    stopAutoPeekTimer();
+    previewPanel.className = 'hub-preview theme-all-tools';
+  } else {
+    updatePreviewContent(toolId, toolsData[toolId]);
   }
 
-  // LAST + INVERT: measure the settled position and offset the stage back up
-  const lastTop = heroStage.getBoundingClientRect().top;
-  heroStage.style.transform = `translateY(${firstTop - lastTop}px)`;
-
-  // PLAY: release the offset next frame so it eases to its resting position
-  requestAnimationFrame(() => {
-    heroStage.style.transition = 'transform 0.55s cubic-bezier(0.25, 1, 0.3, 1)';
-    heroStage.style.transform = 'translateY(0)';
-  });
-
-  // SETTLE: restore the glass and fade the card in once the slide finishes
-  let hasSettled = false;
-  const settle = () => {
-    if (hasSettled) return;
-    hasSettled = true;
-    heroStage.removeEventListener('transitionend', onStageEnd);
-    heroStage.style.transition = '';
-    heroStage.style.transform = '';
-    homeShell.classList.remove('is-animating');
-    heroCardPanel.classList.add('is-visible');
-  };
-  const onStageEnd = (event) => {
-    if (event.target === heroStage && event.propertyName === 'transform') settle();
-  };
-  heroStage.addEventListener('transitionend', onStageEnd);
-  setTimeout(settle, 650); // fallback if transitionend never fires
-
+  // On a phone these two scroll, and new content has to start at its top
+  previewPanel.querySelectorAll('.preview-details, .tool-list').forEach(scroller => { scroller.scrollTop = 0; });
 }
 
-// Reverse the open: slide the stage back to centered and hide the card.
-// Uses the same FLIP technique as openHub so only a transform animates.
+/* Morph between the centered card and the small header */
+const introGlass = heroIntro.querySelector('.intro-glass');
+const introTitle = heroIntro.querySelector('h1');
+const introTexts = [...heroIntro.querySelectorAll('.eyebrow, .hero-copy')];
+const hubDock = document.getElementById('hub-dock-nav');
+
+let morphAnimations = [];
+
+function getMorphTiming() {
+  // A short, plain move on phones; desktop has the room for a softer one that settles with a slight spring
+  if (phoneLayout.matches) return { duration: 420, easing: 'cubic-bezier(0.25, 1, 0.3, 1)' };
+  return { duration: 700, easing: 'cubic-bezier(0.3, 1.12, 0.35, 1)' };
+}
+
+function measureIntro() {
+  return {
+    glass: introGlass.getBoundingClientRect(),
+    glassRadius: getComputedStyle(introGlass).borderRadius,
+    title: introTitle.getBoundingClientRect(),
+    dock: hubDock.getBoundingClientRect(),
+    texts: introTexts.map(text => ({ box: text.getBoundingClientRect(), opacity: Number(getComputedStyle(text).opacity) }))
+  };
+}
+
+// Only moves and scales, so the text itself is not laid out again on every frame
+function moveFrom(element, first, last, timing) {
+  const offsetX = (first.left + first.width / 2) - (last.left + last.width / 2);
+  const offsetY = (first.top + first.height / 2) - (last.top + last.height / 2);
+  return element.animate({
+    translate: [`${offsetX}px ${offsetY}px`, '0px 0px'],
+    scale: [first.width / last.width, 1]
+  }, timing);
+}
+
+// The glass really changes its size, as scaling it would squash the round corners. It has no content, so that is cheap.
+function reshapeGlass(first, last, timing) {
+  const restingInset = parseFloat(getComputedStyle(introGlass).top);
+  const insets = [
+    first.glass.top - last.glass.top,
+    last.glass.right - first.glass.right,
+    last.glass.bottom - first.glass.bottom,
+    first.glass.left - last.glass.left
+  ].map(distance => `${distance + restingInset}px`);
+  return introGlass.animate({
+    inset: [insets.join(' '), `${restingInset}px`],
+    borderRadius: [first.glassRadius, last.glassRadius]
+  }, timing);
+}
+
+// The small header has no room for these texts, so a copy fades out where they were
+function fadeOutCopy(text, first, last) {
+  const copy = text.cloneNode(true);
+  copy.classList.add('fading-copy');
+  copy.setAttribute('aria-hidden', 'true');
+  copy.style.left = `${first.box.left - last.glass.left}px`;
+  copy.style.top = `${first.box.top - last.glass.top}px`;
+  copy.style.width = `${first.box.width}px`;
+  heroIntro.append(copy);
+
+  const fade = copy.animate({ opacity: [first.opacity, 0] }, { duration: 140, fill: 'forwards' });
+  fade.onfinish = () => copy.remove();
+  return fade;
+}
+
+function morphIntro(applyLayout) {
+  // Measured before stopping a running morph, so a quick second tap continues from where things are
+  const first = measureIntro();
+  morphAnimations.forEach(animation => animation.cancel());
+  heroIntro.querySelectorAll('.fading-copy').forEach(copy => copy.remove());
+  applyLayout();
+  if (prefersReducedMotion) return;
+
+  const last = measureIntro();
+  const timing = getMorphTiming();
+  morphAnimations = [reshapeGlass(first, last, timing), moveFrom(introTitle, first.title, last.title, timing)];
+  if (first.dock.top !== last.dock.top) morphAnimations.push(moveFrom(hubDock, first.dock, last.dock, timing));
+
+  introTexts.forEach((text, index) => {
+    const wasShown = first.texts[index].box.width > 0;
+    const isShown = last.texts[index].box.width > 0;
+    if (wasShown && !isShown) morphAnimations.push(fadeOutCopy(text, first.texts[index], last));
+    if (isShown && !wasShown) {
+      morphAnimations.push(text.animate({ opacity: [0, 1] }, {
+        duration: timing.duration / 2, delay: timing.duration / 3, fill: 'backwards'
+      }));
+    }
+  });
+}
+
+// First selection: the intro shrinks to a header while the panel fades in below it
+function openHub(toolId) {
+  morphIntro(() => {
+    homeShell.classList.remove('centered');
+    showPanelContent(toolId);
+  });
+  heroCardPanel.classList.add('is-visible');
+}
+
+const PANEL_BODIES = '.preview-content-wrap, .tool-list';
+
 function closeHub() {
-  // FIRST: record the stage position while at the top
-  const firstTop = heroStage.getBoundingClientRect().top;
+  stopAutoPeekTimer();
+  // A cross-fade that is still running would show its tool after the panel is closed or reopened
+  gsap.killTweensOf(PANEL_BODIES);
+  gsap.set(PANEL_BODIES, { clearProps: 'opacity,transform' });
 
-  // Apply the centered layout instantly
-  homeShell.classList.add('is-animating');
-  homeShell.classList.add('centered');
-  heroCardPanel.classList.remove('is-visible');
+  morphIntro(() => {
+    homeShell.classList.add('centered');
+    heroCardPanel.classList.remove('is-visible');
+    markActiveDockItem(null);
+  });
+}
 
-  // Reset dock active states
-  dockItems.forEach(item => item.classList.remove('active'));
-
-  // Reduced motion: snap to final state, no slide.
+// Cross-fade the panel body when the card is already open
+function swapPreview(toolId) {
   if (prefersReducedMotion) {
-    homeShell.classList.remove('is-animating');
+    showPanelContent(toolId);
     return;
   }
 
-  // LAST + INVERT: measure the settled centered position and offset
-  const lastTop = heroStage.getBoundingClientRect().top;
-  heroStage.style.transform = `translateY(${firstTop - lastTop}px)`;
-
-  // PLAY: release the offset so it eases back to centered
-  requestAnimationFrame(() => {
-    heroStage.style.transition = 'transform 0.5s cubic-bezier(0.25, 1, 0.3, 1)';
-    heroStage.style.transform = 'translateY(0)';
-  });
-
-  // SETTLE: restore glass and clean up
-  let hasSettled = false;
-  const settle = () => {
-    if (hasSettled) return;
-    hasSettled = true;
-    heroStage.removeEventListener('transitionend', onStageEnd);
-    heroStage.style.transition = '';
-    heroStage.style.transform = '';
-    homeShell.classList.remove('is-animating');
-    isFirstSelection = true;
-  };
-  const onStageEnd = (event) => {
-    if (event.target === heroStage && event.propertyName === 'transform') settle();
-  };
-  heroStage.addEventListener('transitionend', onStageEnd);
-  setTimeout(settle, 600); // fallback
-}
-
-// Cross-fade the preview body when the card is already open
-function swapPreview(toolId, data) {
-  gsap.to(".preview-content-wrap", {
+  gsap.killTweensOf(PANEL_BODIES);
+  gsap.to(PANEL_BODIES, {
     opacity: 0,
     y: 10,
     scale: 0.98,
     duration: 0.25,
     ease: "power2.out",
     onComplete: () => {
-      updatePreviewContent(toolId, data);
-      gsap.to(".preview-content-wrap", {
+      showPanelContent(toolId);
+      gsap.to(PANEL_BODIES, {
         opacity: 1,
         y: 0,
         scale: 1,
@@ -609,21 +654,24 @@ function swapPreview(toolId, data) {
   });
 }
 
+function markActiveDockItem(activeId) {
+  dockItems.forEach(item => {
+    const isActive = item.dataset.tool === activeId;
+    item.classList.toggle('active', isActive);
+    item.querySelector('.dock-select-btn').setAttribute('aria-current', isActive);
+  });
+}
+
 // Select Tool Trigger Handler
 function selectTool(toolId) {
-  const data = toolsData[toolId];
-  if (!data) return;
+  // A tool without a dock icon on this screen is reached through All tools, so that one stays lit
+  const isInDock = [...dockItems].some(item => item.dataset.tool === toolId && item.getClientRects().length > 0);
+  markActiveDockItem(isInDock ? toolId : ALL_TOOLS_ID);
 
-  // Update active state in dock items
-  dockItems.forEach(item => {
-    item.classList.toggle('active', item.getAttribute('data-tool') === toolId);
-  });
-
-  if (isFirstSelection) {
-    isFirstSelection = false;
-    openHub(toolId, data);
+  if (homeShell.classList.contains('centered')) {
+    openHub(toolId);
   } else {
-    swapPreview(toolId, data);
+    swapPreview(toolId);
   }
 }
 
@@ -635,39 +683,53 @@ dockSelectButtons.forEach(button => {
   button.addEventListener('click', () => selectTool(toolId));
 });
 
-// Render Mobile Fallback Tool Grid dynamically
-function renderMobileToolGrid() {
-  const toolGrid = document.querySelector('#mobile-layout-container .tool-grid');
-  if (!toolGrid) return;
-
-  toolGrid.innerHTML = Object.keys(toolsData).map(toolId => {
-    const data = toolsData[toolId];
-    const dockItem = document.querySelector(`.dock-item[data-tool="${toolId}"]`);
-    const tooltipMeta = dockItem ? dockItem.querySelector('.tooltip-meta') : null;
-
-    let version = data.disabled ? "Coming Soon" : "v1.0.0";
-    if (tooltipMeta) {
-      const metaParts = tooltipMeta.textContent.split('•');
-      version = metaParts[0].trim();
-    }
-
-    const themeName = data.theme.replace('theme-', '');
-    const isCardDisabled = data.disabled || data.launchDisabled;
-    const disabledAttr = isCardDisabled ? 'aria-disabled="true" tabindex="-1"' : '';
-    const disabledClass = isCardDisabled ? 'disabled' : '';
-
-    return `
-      <a href="${data.launchUrl}" class="tool-card tool-card-${themeName} ${disabledClass}" ${disabledAttr} aria-label="${data.title}">
-        <span class="tool-badge">${version}</span>
-        <strong>${data.title}</strong>
-        <span class="tool-description">${data.description}</span>
-      </a>
-    `;
-  }).join('');
+function getToolGroup(tool) {
+  if (tool.launchDisabled) return 'Not released yet';
+  return tool.kicker === 'Extension' ? 'Browser extensions' : 'Web apps';
 }
 
-// Initialize Mobile Grid Layout on Page Load
-renderMobileToolGrid();
+function getToolRowHTML(toolId) {
+  const tool = toolsData[toolId];
+  const iconUrl = document.querySelector(`.dock-item[data-tool="${toolId}"] .dock-icon`).src;
+  const content = `
+    <img class="tool-row-icon" src="${iconUrl}" alt="">
+    <span class="tool-row-text">
+      <strong>${tool.title}</strong>
+      <span>${tool.tagline}</span>
+    </span>
+    <span class="tool-row-version">${getReleaseInfo(toolId).version}</span>
+  `;
+
+  // There is nothing to open yet, so the row shows the preview instead
+  if (tool.launchDisabled) return `<button type="button" class="tool-row" data-preview="${toolId}">${content}</button>`;
+  return `<a class="tool-row" href="${tool.launchUrl}">${content}</a>`;
+}
+
+function renderToolList() {
+  const rowsByGroup = new Map();
+  Object.keys(toolsData).forEach(toolId => {
+    const group = getToolGroup(toolsData[toolId]);
+    rowsByGroup.set(group, [...(rowsByGroup.get(group) ?? []), `<li>${getToolRowHTML(toolId)}</li>`]);
+  });
+
+  const toolGroups = document.getElementById('tool-groups');
+  toolGroups.innerHTML = [...rowsByGroup].map(([group, rows]) => `
+    <section>
+      <h3>${group}</h3>
+      <ul>${rows.join('')}</ul>
+    </section>
+  `).join('');
+
+  toolGroups.querySelectorAll('[data-preview]').forEach(row => {
+    row.addEventListener('click', () => {
+      selectTool(row.dataset.preview);
+      // The row disappears with the list, so keyboard focus moves to the dock button that is lit now
+      document.querySelector('.dock-item.active .dock-select-btn').focus();
+    });
+  });
+}
+
+renderToolList();
 
 // Global Fullscreen Lightbox Controller
 const globalLightbox = document.getElementById('global-lightbox');
@@ -709,12 +771,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Click the collapsed hero-intro pill to revert to centered state
-const heroIntro = document.getElementById('hero-intro-content');
 heroIntro.addEventListener('click', () => {
-  // Only act when the card is open (not centered) and not mid-animation
-  if (!homeShell.classList.contains('centered') && !homeShell.classList.contains('is-animating')) {
-    closeHub();
-  }
+  if (!homeShell.classList.contains('centered')) closeHub();
 });
 
 // Proactively reveal page layout on load

@@ -16,6 +16,13 @@
     isolation: isolate;
 }
 
+/* Cards wait beside the screen before they slide in, and phones would zoom out to fit them */
+@media (max-width: 1200px) {
+    .page-shell {
+        overflow-x: clip;
+    }
+}
+
 /* Hero card layout. */
 .hero-card {
     min-height: calc(100vh - 8rem);

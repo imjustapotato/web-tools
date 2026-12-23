@@ -2,6 +2,8 @@ const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)
 
 if (!prefersReducedMotion) {
     window.addEventListener('pageshow', () => {
+        // The Back button can restore this page from memory exactly as it was left, faded out
+        document.body.classList.remove('page-leaving');
         document.body.classList.add('page-ready');
     });
 
