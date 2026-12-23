@@ -35,9 +35,10 @@ export interface IslandConfig {
     defaultPulse?: PulseConfig; /** Default ripple pulse configuration */
     interactive?: boolean; /** Enable tactile GSAP hover feedback and cursor pointers */
     onClick?: () => void;  /** Global click handler for the island pill (Legacy, prefer interactivity.onClick) */
+    interactivity?: InteractivityConfig; /** Actions used by every state that has none of its own */
     debug?: boolean;       /** Enable verbose console logging for queue processing and physics events */
     useShadowDOM?: boolean; /** Use Shadow DOM for style encapsulation (Defaults to true) */
-    alwaysSentry?: boolean; /** Global default: Return to sentry (icon-only) mode after states finish */
+    alwaysSentry?: boolean; /** Global default for states that do not set their own alwaysSentry */
 }
 
 /** 
@@ -73,7 +74,7 @@ export type TextAnimation = 'fade' | 'slide-up' | 'slide-down' | 'blur' | 'scale
  * A discrete visual state to be queued and displayed by the island.
  */
 export interface IslandState {
-    id: string; /** Unique identifier for the state (prevents duplicate consecutive pushes) */
+    id: string; /** Identifier for the state. An identical repeat is ignored, and a newer version replaces one that is still waiting */
     title: string; /** Primary heading text */
     subtitle: string; /** Secondary text or status line */
     description?: string; /** Detailed body text (Triggers "Expanded" mode if present) */
@@ -84,7 +85,7 @@ export interface IslandState {
     breathe?: boolean; /** Enable the GSAP breath timeline (pulsing scale and glow) */
     breatheColor?: string; /** Specific color for the breath glow (Defaults to state color) */
     breatheSpeed?: number; /** Duration of a full breath cycle in seconds */
-    displayDuration?: number; /** How long to hold this state before clearing (ms). 0 = use system default (3s). */
+    displayDuration?: number; /** How long to hold this state before clearing (ms). 0 = use system default (3s). Use persist to keep it. */
     
     // Text Swapping & Graceful Transitions
     textAnimation?: TextAnimation; /** Preset for how text swaps (Defaults to 'slide-up') */
@@ -98,7 +99,7 @@ export interface IslandState {
      */
     priority?: number; 
     
-    /** If true, the island won't auto-clear this state. Stays until a new state is pushed. */
+    /** If true, the island won't auto-clear this state. It stays, and returns after temporary states. */
     persist?: boolean;
     /** Force-clears the queue before adding this state, even if priority is 0. */
     skipQueue?: boolean; 
@@ -114,7 +115,7 @@ export interface IslandState {
 export interface ParticleCommand {
     /** outbound (from island to screen) or inbound (from screen to island) */
     direction: 'outbound' | 'inbound';
-    /** Content type: 'icon' (expects SVG) or 'emoji' (expects string) */
+    /** Content type: 'icon' (expects trusted SVG shapes, such as a path) or 'emoji' (shown as plain text) */
     type: 'icon' | 'emoji';
     /** The actual content (SVG path or Emoji character) */
     content: string;

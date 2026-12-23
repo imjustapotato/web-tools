@@ -7,18 +7,38 @@
  */
 /* --- Core Container & Wrappers --- */
 .di-container {
-    position: fixed;
-    z-index: 999999;
-    pointer-events: none;
-    display: flex;
-    flex-direction: column;
+    position: relative;
     font-family: 'Outfit', system-ui, -apple-system, sans-serif;
 }
 
 .di-pill {
     position: relative;
+    width: fit-content;
     pointer-events: auto;
-    border-radius: 999px;
+    border-radius: 24px; /* Fully round at the compact height, a card corner when expanded */
+}
+
+.di-pill:focus-visible {
+    outline: 2px solid var(--di-color, #3b82f6);
+    outline-offset: 3px;
+}
+
+.di-clip {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    border-radius: inherit;
+}
+
+.di-announcer {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
 /* --- GPU Background Proxy Layer --- */
@@ -26,14 +46,14 @@
     position: absolute;
     top: 0;
     left: 0;
-    /* Dimensions are strictly driven by the GSAP GPU FLIP Engine */
     width: 100%;
     height: 100%;
     
     background: rgba(15, 23, 42, 0.85);
     backdrop-filter: blur(16px) saturate(180%);
     border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 999px; /* Hot-swapped to 24px via JS on Expanded mode */
+    border-radius: inherit;
+    box-sizing: border-box;
     
     overflow: hidden;
     z-index: 1;
@@ -46,11 +66,11 @@
 /* --- Content Layout Layer --- */
 .di-content {
     position: relative;
-    z-index: 2;
     display: flex;
     align-items: center;
     padding: 0 12px;
     min-height: 44px;
+    max-width: min(480px, calc(100vw - var(--di-reserved-width, 48px)));
     user-select: none;
     box-sizing: border-box;
 }
@@ -63,7 +83,13 @@
     align-items: stretch; 
     padding: 12px 16px; 
     min-width: 220px; 
+    max-width: min(340px, calc(100vw - var(--di-reserved-width, 48px)));
 }
+.di-content.mode-sentry .di-text-wrapper { display: none; }
+.di-content.mode-expanded .di-text-wrapper { flex-shrink: 0; white-space: normal; }
+.di-content.mode-expanded .di-description { display: block; flex-shrink: 0; }
+/* Stays where the compact mode had it, so it shrinks away in place */
+.di-content.mode-expanded .di-indicator-wrapper { position: absolute; top: 12px; left: 12px; }
 
 /* --- Elements --- */
 .di-indicator-wrapper {
@@ -113,6 +139,7 @@
     letter-spacing: -0.01em;
     position: relative;
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .di-subtitle {
@@ -123,6 +150,7 @@
     margin-top: 2px;
     position: relative;
     overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .di-description {
@@ -131,7 +159,24 @@
     line-height: 1.5;
     white-space: normal;
     margin-top: 8px;
+    position: relative;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     display: none; 
+}
+
+.di-text-outgoing,
+.di-text-incoming {
+    width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.di-text-outgoing {
+    position: absolute;
+    top: 0;
+    left: 0;
+    pointer-events: none;
 }
 
 /* --- Surface Animation Painters (Applied to Proxy BG) --- */
@@ -151,7 +196,7 @@
 
 .di-pill-bg[data-surface="scanline"]::before {
     content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-    background: linear-gradient(to bottom, transparent 50%, rgba(var(--di-color-rgb, 59, 130, 246), 0.1) 51%, transparent 52%);
+    background: linear-gradient(to bottom, transparent 50%, color-mix(in srgb, var(--di-color, #3b82f6) 10%, transparent) 51%, transparent 52%);
     background-size: 100% 4px; animation: di-surface-scan 10s linear infinite; opacity: 0.5; pointer-events: none;
 }
 
@@ -159,28 +204,25 @@
     animation: di-surface-beam 1.5s infinite alternate ease-in-out;
 }
 
-.di-pill-bg[data-surface="breathe"] {
-    animation: di-surface-breathe 3s infinite ease-in-out;
+.di-pill-bg[data-surface="pulse"] {
+    animation: di-surface-pulse 3s infinite ease-in-out;
 }
 
 @keyframes di-surface-wipe { 0% { left: -100%; } 100% { left: 200%; } }
 @keyframes di-surface-shimmer { to { background-position: -200% center; } }
 @keyframes di-surface-scan { 0% { background-position: 0 0; } 100% { background-position: 0 100px; } }
 @keyframes di-surface-beam { 
-    from { box-shadow: 0 0 10px rgba(var(--di-color-rgb, 59, 130, 246), 0.2); border-color: rgba(var(--di-color-rgb, 59, 130, 246), 0.3); }
-    to { box-shadow: 0 0 25px rgba(var(--di-color-rgb, 59, 130, 246), 0.5); border-color: var(--di-color, #3b82f6); }
+    from { box-shadow: 0 0 10px color-mix(in srgb, var(--di-glow-color, var(--di-color, #3b82f6)) 20%, transparent); border-color: color-mix(in srgb, var(--di-glow-color, var(--di-color, #3b82f6)) 30%, transparent); }
+    to { box-shadow: 0 0 25px color-mix(in srgb, var(--di-glow-color, var(--di-color, #3b82f6)) 50%, transparent); border-color: var(--di-glow-color, var(--di-color, #3b82f6)); }
 }
-@keyframes di-surface-breathe {
+@keyframes di-surface-pulse {
     0%, 100% { box-shadow: 0 8px 32px rgba(0,0,0,0.3); border-color: rgba(255,255,255,0.1); }
-    50% { box-shadow: 0 10px 25px rgba(var(--di-color-rgb, 59, 130, 246), 0.3); border-color: rgba(var(--di-color-rgb, 59, 130, 246), 0.4); }
+    50% { box-shadow: 0 10px 25px color-mix(in srgb, var(--di-glow-color, var(--di-color, #3b82f6)) 30%, transparent); border-color: color-mix(in srgb, var(--di-glow-color, var(--di-color, #3b82f6)) 40%, transparent); }
 }
 
-.di-pill[data-breathe="true"] {
-    animation: di-surface-beam 2.5s infinite alternate ease-in-out;
-}
-
-.di-pill-bg[data-breathe="true"] {
-    animation: di-surface-beam 2.5s infinite alternate ease-in-out;
+@media (prefers-reduced-motion: reduce) {
+    .di-pill-bg,
+    .di-pill-bg::before { animation: none !important; }
 }
 
 /* --- Particle Engine Painters --- */
