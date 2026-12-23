@@ -1,4 +1,5 @@
-/* Dynamic Island-style status pill for extension connectivity and sync feedback, shared by the tools
+/* Legacy: no page loads this, see companion-pill.js.
+   Dynamic Island-style status pill for extension connectivity and sync feedback, shared by the tools
    that talk to the Companion. A page can move it sideways with --pill-left. */
 .companion-status-pill {
     --pill-shadow: rgba(0, 0, 0, 0.5);
@@ -425,5 +426,31 @@
     .companion-status-pill.clickable:hover {
         transform: translateX(-50%) !important;
         filter: brightness(1.2);
+    }
+}
+
+/* Schedule Visualizer: centered, but slides right on narrow windows so it clears the title and stops before the home button */
+.app-shell .companion-status-pill {
+    --title-row-clearance: 36.25rem;
+    --pill-left: max(50%, min(var(--title-row-clearance), 100% - 18.5rem));
+}
+
+/* The live connection badge makes the title row longer */
+:root:has(.portal-connection-badge) .app-shell .companion-status-pill {
+    --title-row-clearance: 44rem;
+}
+
+/* Portal Parser: stays above the graph in full view, except on phones, where there is no room for it */
+.parser-page .companion-status-pill {
+    z-index: 1000;
+}
+
+@media (max-width: 768px) {
+    .parser-page .companion-status-pill {
+        z-index: 75;
+    }
+
+    .parser-page.modal-open .companion-status-pill {
+        visibility: hidden;
     }
 }

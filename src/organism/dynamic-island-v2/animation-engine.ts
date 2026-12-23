@@ -42,6 +42,12 @@ const RESTING_BORDER = 'rgba(255, 255, 255, 0.1)';
 
 const buildGlow = (color: string, blur: number) => `0px 0px ${blur}px 0px ${color}, 0px 0px 0px 2px ${color}`;
 
+/** GSAP can only blend real colors, so a variable such as var(--warning) is looked up first. */
+const resolveColor = (element: HTMLElement, color: string) => {
+    const variable = /^var\((--[\w-]+)\)$/.exec(color)?.[1];
+    return variable ? getComputedStyle(element).getPropertyValue(variable).trim() || FALLBACK_COLOR : color;
+};
+
 const prefersReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 type Point = { x: number, y: number };
@@ -101,7 +107,8 @@ export const AnimEngine = {
         AnimEngine.endBreathing(island);
         if (prefersReducedMotion()) return;
 
-        const { color = motion.themeColor, scale = 1.03, glow = 30, delay = 0 } = options;
+        const { scale = 1.03, glow = 30, delay = 0 } = options;
+        const color = resolveColor(pillBg, options.color ?? motion.themeColor);
         const secondsPerBreath = options.speed && options.speed > 0 ? options.speed : 3;
         // The beaming and pulse surfaces paint over this glow, so they take its color from here
         pillBg.style.setProperty('--di-glow-color', color);
@@ -125,6 +132,8 @@ export const AnimEngine = {
         motion.breathing = undefined;
         pillBg.style.removeProperty('--di-glow-color');
         gsap.killTweensOf(pillBg);
+        // Without a glow to remove, this would only hide the page's own border and shadow for a moment
+        if (!pillBg.style.boxShadow && !pillBg.style.borderColor) return;
         gsap.to(pillBg, {
             boxShadow: NO_GLOW,
             borderColor: RESTING_BORDER,
@@ -410,7 +419,15 @@ export const AnimEngine = {
         motion.themeColor = color;
         motion.colorFlash?.kill();
         motion.colorFade?.kill();
-        motion.colorFade = gsap.to(pill, { '--di-color': color, duration: 0.3, ease: PHYSICS.snap });
+        // Fading a variable to itself would hold on to the old theme's color while the page changes its theme
+        if (pill.style.getPropertyValue('--di-color') === color) return;
+        motion.colorFade = gsap.to(pill, {
+            '--di-color': resolveColor(pill, color),
+            duration: 0.3,
+            ease: PHYSICS.snap,
+            // Puts a variable back, so the color keeps following the page's theme
+            onComplete: () => pill.style.setProperty('--di-color', color)
+        });
     },
 
     /** Shows a color briefly, then returns to whatever the theme color is by then. */
@@ -510,7 +527,7 @@ export const AnimEngine = {
         const restingScale = motion.isLifted ? HOVER_SCALE : 1;
         motion.impact?.kill();
         motion.impact = gsap.timeline().fromTo(pill,
-            { boxShadow: buildGlow(color, 35) },
+            { boxShadow: buildGlow(resolveColor(pill, color), 35) },
             { boxShadow: NO_GLOW, duration, ease: PHYSICS.snap, clearProps: 'boxShadow' }
         );
         if (prefersReducedMotion()) return;
@@ -536,6 +553,8 @@ export const AnimEngine = {
         }
 
         const { particleLayer } = island;
+        // Animations stand still in a hidden tab, so only one particle waits instead of all of them flying at once later
+        if (document.hidden && particleLayer.childElementCount > 0) return;
         const particle = document.createElement('div');
         particle.className = `di-particle type-${command.type}`;
         particle.style.top = '0';

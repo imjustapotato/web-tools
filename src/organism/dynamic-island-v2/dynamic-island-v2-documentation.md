@@ -50,7 +50,7 @@ Call `island.destroy()` when you no longer need it. It stops every timer and ani
 
 The Dynamic Island uses an **internal queue**. If you push multiple states at once, it will spotlight them one by one based on the `displayDuration`.
 
-* An identical repeat of the shown state is ignored, so a heartbeat can push the same state safely.
+* An identical repeat of the shown state does not animate again, so a heartbeat can push the same state safely. A temporary notice stays its full time again.
 * A newer state with the same `id` replaces the one still waiting at the end of the queue.
 * `priority: 1` or `skipQueue: true` empties the queue and shows the state at once.
 * While the browser tab is hidden, only the newest notice waits.
@@ -99,6 +99,7 @@ Particles are **independent** of the state queue. You can fire them at any time 
 ### Omni-Directional Beam Physics
 * `outbound`: flies from the indicator to a random spot next to the island and fades out there.
 * `inbound`: appears at a random spot next to the island, then flies into the indicator.
+* In a hidden tab only one particle waits, so a user who comes back does not see all of them at once.
 * An emoji burst sends half of its particles next to the island and the other half across the page.
 
 ```typescript
@@ -132,6 +133,24 @@ island.fireParticle({
 ---
 
 ## 🎨 Visual Customization
+
+### Theme
+The island is dark by default. Set these variables on any element around it to change that; they reach into the Shadow DOM.
+
+| Variable | Changes |
+| :--- | :--- |
+| `--di-surface` | Background of the pill and of icon particles |
+| `--di-border` | Pill border |
+| `--di-shadow` | Shadow under the pill (none by default) |
+| `--di-text` | Title |
+| `--di-text-soft` | Description |
+| `--di-sheen` | Light of the `wiping` and `shimmer` surfaces. Use a dark color on a light pill. |
+| `--di-font` | Font family |
+| `--di-title-size`, `--di-subtitle-size` | Text sizes, for example smaller ones on phones |
+
+A state's `color` can also be a variable of your page, such as `var(--warning)`, that holds a plain color like a hex value. It then changes together with the page's theme, without showing the state again. Glows and particle impacts use the color it had when they started.
+
+See `src/organism/companion-island` for an example: it gives the island the theme of the Schedule Visualizer and the Pre-Requisite Mapping, and shows the Companion extension's status on it.
 
 ### Surface Animations
 The `surfaceAnimation` property on the `IslandState` allows you to change the "feel" of the island:

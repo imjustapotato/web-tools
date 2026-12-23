@@ -59,6 +59,7 @@ export class DynamicIsland {
     private activePersistentState: IslandState | null = null;
     private currentProcessId: number = 0;
     private holdTimer?: ReturnType<typeof setTimeout>;
+    private restartHold?: () => void; // Set while a temporary notice is held
 
     constructor(config: IslandConfig) {
         this.config = {
@@ -234,6 +235,7 @@ export class DynamicIsland {
             this.isProcessing = false;
         } else if (this.isAlreadyShown(state)) {
             this.adoptCallbacks(state);
+            this.restartHold?.();
             return;
         } else {
             this.dropOutdatedStates(state);
@@ -270,6 +272,7 @@ export class DynamicIsland {
         this.isProcessing = true;
         this.isPeeking = false;
         clearTimeout(this.holdTimer);
+        this.restartHold = undefined;
         const processId = ++this.currentProcessId;
 
         while (this.stateQueue.length > 0) {
@@ -300,6 +303,7 @@ export class DynamicIsland {
             }
 
             await this.hold(nextState);
+            this.restartHold = undefined;
             if (processId !== this.currentProcessId) return;
         }
 
@@ -331,7 +335,11 @@ export class DynamicIsland {
 
     private hold(state: IslandState) {
         return new Promise<void>((resolve) => {
-            this.holdTimer = setTimeout(resolve, state.displayDuration || DEFAULT_HOLD_MILLISECONDS);
+            this.restartHold = () => {
+                clearTimeout(this.holdTimer);
+                this.holdTimer = setTimeout(resolve, state.displayDuration || DEFAULT_HOLD_MILLISECONDS);
+            };
+            this.restartHold();
         });
     }
 

@@ -78,7 +78,7 @@ export interface IslandState {
     title: string; /** Primary heading text */
     subtitle: string; /** Secondary text or status line */
     description?: string; /** Detailed body text (Triggers "Expanded" mode if present) */
-    color?: string; /** Theme color for this specific state. Overrides defaultColor. */
+    color?: string; /** Theme color for this specific state, or a CSS variable such as var(--warning) that follows the page's theme. Overrides defaultColor. */
     icon?: string; /** Icon markup/emoji for this specific state. Overrides defaultIcon. */
     pulse?: PulseConfig; /** Ripple pulse override for this state. */
     surfaceAnimation?: SurfaceAnimation; /** Surface shader override for this state. */

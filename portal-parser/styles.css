@@ -3,7 +3,7 @@
 @import '../src/molecule/home-fab/home-fab.css';
 @import '../src/molecule/home-fab/home-fab-kit.css';
 @import '../src/molecule/theme-toggle/theme-toggle.css';
-@import '../src/molecule/companion-pill/companion-pill.css';
+@import '../src/organism/companion-island/companion-island.css';
 @import './graph.css';
 
 /* Values this tool needs that the kit does not define */
@@ -558,9 +558,9 @@ body.modal-open .header-actions {
     z-index: 230;
 }
 
-/* In full view the status pill stays above the graph */
-.companion-status-pill {
-    z-index: 1000;
+/* In full view the status island stays above the graph */
+.companion-island {
+    --island-layer: 1000;
 }
 
 .graph-close-btn,
@@ -1228,8 +1228,8 @@ body.modal-open .header-actions {
     }
 
     /* There is no room for it above the graph here, so the full view covers it */
-    .companion-status-pill {
-        z-index: 75;
+    .companion-island {
+        --island-layer: 75;
     }
 
     .dropzone {
@@ -1302,7 +1302,7 @@ body.modal-open .header-actions {
         height: auto;
     }
 
-    body.modal-open .companion-status-pill {
+    body.modal-open .companion-island {
         visibility: hidden;
     }
 

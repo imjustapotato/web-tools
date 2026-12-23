@@ -1,0 +1,52 @@
+/* Gives the Dynamic Island the page's theme and place. Its Shadow DOM only lets inherited values through.
+   A page can move it with --island-shift and change its layer with --island-layer. */
+.companion-island {
+    /* The wrapper only passes values down, so it must not take a place in the page's layout */
+    display: contents;
+
+    --di-font: var(--font-sans);
+    --di-surface: color-mix(in srgb, var(--surface-card) 95%, transparent);
+    --di-border: var(--border-strong);
+    --di-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+    --di-text: var(--text-primary);
+    --di-text-soft: var(--text-secondary);
+    --di-sheen: var(--text-primary);
+}
+
+[data-theme="light"] .companion-island {
+    --di-shadow: 0 10px 25px -5px rgba(30, 41, 59, 0.25);
+}
+
+/* The island writes its position as inline styles, which only !important can replace */
+.companion-island .di-container-host {
+    top: 1.125rem !important;
+    right: calc(-1 * var(--island-shift, 0px)) !important;
+    left: var(--island-shift, 0px) !important;
+    /* Below open dialogs (80), so it never covers their title */
+    z-index: var(--island-layer, 75) !important;
+    transition: left 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), right 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .companion-island .di-container-host {
+        transition: none;
+    }
+}
+
+/* Scrolls away with the header, so it never covers the form */
+@media (max-width: 768px) {
+    .companion-island {
+        /* The longest status still fits between the theme toggle and the home button at 360px */
+        --di-title-size: 0.7rem;
+        --di-subtitle-size: 0.6rem;
+    }
+
+    .companion-island .di-container-host {
+        --di-reserved-width: 10.25rem !important;
+        position: absolute !important;
+        top: 0.625rem !important;
+        right: 0 !important;
+        /* Midway between the theme toggle and the slightly narrower home button */
+        left: 0.625rem !important;
+    }
+}

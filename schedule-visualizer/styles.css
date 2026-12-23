@@ -3,7 +3,7 @@
 @import '../src/molecule/home-fab/home-fab.css';
 @import '../src/molecule/home-fab/home-fab-kit.css';
 @import '../src/molecule/theme-toggle/theme-toggle.css';
-@import '../src/molecule/companion-pill/companion-pill.css';
+@import '../src/organism/companion-island/companion-island.css';
 @import './export/export-sheet.css';
 
 /* Values this tool needs that the kit does not define */
@@ -130,14 +130,14 @@ body.page-leaving {
     justify-self: end;
 }
 
-/* The pill is centered, but slides right on narrow windows so it clears the title and stops before the home button */
-.companion-status-pill {
+/* The island is centered, but slides right on narrow windows so it clears the title and stops before the home button */
+.companion-island {
     --title-row-clearance: 36.25rem;
-    --pill-left: max(50%, min(var(--title-row-clearance), 100% - 18.5rem));
+    --island-shift: max(0%, min(var(--title-row-clearance) - 50%, 50% - 18.5rem));
 }
 
 /* The live connection badge makes the title row longer */
-:root:has(.portal-connection-badge) .companion-status-pill {
+:root:has(.portal-connection-badge) .companion-island {
     --title-row-clearance: 44rem;
 }
 
@@ -958,6 +958,16 @@ body.page-leaving {
     animation: island-scan 2.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
     z-index: 1;
     pointer-events: none;
+}
+
+@keyframes island-scan {
+    from {
+        left: -100%;
+    }
+
+    to {
+        left: 200%;
+    }
 }
 
 @keyframes live-sync-glow {
