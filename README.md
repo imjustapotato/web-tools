@@ -46,4 +46,4 @@ Reworked Theme of Homepage, and applied to some parts of the webapp.
 
 # TODO:
 
-- [ ] Create Global v2 of Dynamic Island to its own module, to be used by other web tools as well, using GSAP and Physics based Animations.
+- [x] Create Global v2 of Dynamic Island to its own module, to be used by other web tools as well, using GSAP and Physics based Animations.

@@ -23,11 +23,20 @@ export async function extractHtmlFromFile(file) {
 
     rawHtml = bodyMatch[1];
 
+    // Decoded as whole characters, since letters like "ñ" span several encoded bytes
+    const [headers] = headersAndBody.split(/\r?\n\r?\n/, 1);
+    const charset = headers.match(/charset="?([^\s";]+)/i)?.[1] ?? 'utf-8';
+    const textDecoder = new TextDecoder(charset);
+
     if (headersAndBody.match(/Content-Transfer-Encoding:\s*base64/i)) {
-        rawHtml = atob(rawHtml.replace(/[^A-Za-z0-9+/=]/g, ''));
+        const binaryText = atob(rawHtml.replace(/[^A-Za-z0-9+/=]/g, ''));
+        rawHtml = textDecoder.decode(Uint8Array.from(binaryText, (character) => character.charCodeAt(0)));
     } else if (headersAndBody.match(/Content-Transfer-Encoding:\s*quoted-printable/i)) {
         rawHtml = rawHtml.replace(/=\r?\n/g, '');
-        rawHtml = rawHtml.replace(/=([A-F0-9]{2})/ig, (_match, hex) => String.fromCharCode(parseInt(hex, 16)));
+        rawHtml = rawHtml.replace(/(?:=[A-F0-9]{2})+/ig, (encodedRun) => {
+            const bytes = encodedRun.slice(1).split('=').map((hex) => parseInt(hex, 16));
+            return textDecoder.decode(Uint8Array.from(bytes));
+        });
     }
 
     return rawHtml;

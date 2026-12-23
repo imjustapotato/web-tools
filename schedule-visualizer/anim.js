@@ -9,6 +9,7 @@
 // Import GSAP for animation library
 // Houses the animation engine
 import { gsap } from 'gsap';
+import { hexToChannels, normalizeBlockColor } from './block-colors.js';
 
 // Animation Engine Utilities
 // Checks if GSAP is loaded
@@ -116,6 +117,10 @@ export function animateColorSelectorTo(buttonEl, colorPicker, immediate = false)
         return;
     }
 
+    // Measured at rest, because a swatch that is still bouncing reports the wrong size
+    gsap.killTweensOf(buttonEl);
+    gsap.set(buttonEl, { scale: 1, rotation: 0 });
+
     const pickerRect = colorPicker.getBoundingClientRect();
     const buttonRect = buttonEl.getBoundingClientRect();
     const nextX = buttonRect.left - pickerRect.left;
@@ -133,7 +138,6 @@ export function animateColorSelectorTo(buttonEl, colorPicker, immediate = false)
         return;
     }
 
-    gsap.killTweensOf(buttonEl);
     gsap.fromTo(buttonEl,
         { scale: 0.65, rotation: -10 },
         { scale: 1, rotation: 0, duration: 0.6, ease: 'elastic.out(1.2, 0.4)' }
@@ -159,43 +163,52 @@ export function animateColorSelectorTo(buttonEl, colorPicker, immediate = false)
 }
 
 // Timetable Block Animations
-export function getBlockGlowColor(colorClass) {
-    const hue = String(colorClass || '').replace(/^bg-/, '').split('-')[0];
-    const glowMap = {
-        emerald: 'rgba(16, 185, 129, 0.55)',
-        cyan: 'rgba(6, 182, 212, 0.55)',
-        indigo: 'rgba(99, 102, 241, 0.55)',
-        purple: 'rgba(147, 51, 234, 0.55)',
-        rose: 'rgba(244, 63, 94, 0.55)',
-        amber: 'rgba(245, 158, 11, 0.55)',
-        sky: 'rgba(14, 165, 233, 0.55)',
-        lime: 'rgba(132, 204, 22, 0.55)',
-        pink: 'rgba(236, 72, 153, 0.55)',
-        teal: 'rgba(20, 184, 166, 0.55)',
-        blue: 'rgba(59, 130, 246, 0.55)'
+// Read at animation time because the theme can change after a block is bound
+function readThemeValue(propertyName) {
+    return getComputedStyle(document.documentElement).getPropertyValue(propertyName).trim();
+}
+
+export function getBlockGlowColor(blockColor) {
+    const safeColor = normalizeBlockColor(blockColor);
+    if (safeColor.startsWith('#')) {
+        return `rgba(${hexToChannels(safeColor).join(', ')}, ${readThemeValue('--block-glow-alpha')})`;
+    }
+
+    const hue = safeColor.split('-')[1];
+    const glowChannelsByHue = {
+        emerald: '16, 185, 129',
+        cyan: '6, 182, 212',
+        indigo: '99, 102, 241',
+        purple: '147, 51, 234',
+        rose: '244, 63, 94',
+        amber: '245, 158, 11',
+        sky: '14, 165, 233',
+        lime: '132, 204, 22',
+        pink: '236, 72, 153',
+        teal: '20, 184, 166',
+        blue: '59, 130, 246'
     };
 
-    return glowMap[hue] || 'rgba(16, 185, 129, 0.55)';
+    return `rgba(${glowChannelsByHue[hue]}, ${readThemeValue('--block-glow-alpha')})`;
 }
 
 // Bind hover interactions to a schedule block
-export function bindBlockHoverAnimation(blockEl, colorClass) {
+export function bindBlockHoverAnimation(blockEl, blockColor) {
     if (!blockEl) {
         return;
     }
-
-    const glowColor = getBlockGlowColor(colorClass);
 
     const onEnter = () => {
         if (!hasGsap()) return;
         const container = blockEl.parentElement;
         if (container && container.classList.contains('is-animating')) return;
 
+        const glowColor = getBlockGlowColor(blockColor);
         gsap.killTweensOf(blockEl); 
         gsap.to(blockEl, {
             y: -3,
             scale: 1.015,
-            boxShadow: `0 20px 32px rgba(0,0,0,0.35), 0 0 0 1px rgba(255,255,255,0.2) inset, 0 0 24px ${glowColor}`,
+            boxShadow: `0 20px 32px ${readThemeValue('--block-lift-shadow')}, 0 0 0 1px rgba(255,255,255,0.2) inset, 0 0 24px ${glowColor}`,
             duration: 0.35,
             ease: 'back.out(1.5)',
             overwrite: true
@@ -223,7 +236,7 @@ export function bindBlockHoverAnimation(blockEl, colorClass) {
 }
 
 // Edit interaction - Card Flip & Ripple Ink
-export function animateEditInteraction(editBtnEl, blockEl, colorClass, onComplete) {
+export function animateEditInteraction(editBtnEl, blockEl, blockColor, onComplete) {
     if (!blockEl || !hasGsap()) {
         onComplete?.();
         return;
@@ -232,7 +245,7 @@ export function animateEditInteraction(editBtnEl, blockEl, colorClass, onComplet
     const container = blockEl.parentElement;
     if (container) container.classList.add('is-animating');
     
-    const glowColor = getBlockGlowColor(colorClass);
+    const glowColor = getBlockGlowColor(blockColor);
 
     // 1. RIPPLE INK
     const btnRect = editBtnEl.getBoundingClientRect();
@@ -365,7 +378,7 @@ export function recoverSiblingBlocks(blockEl) {
 }
 
 // Shockwave animation binded on hold - triggers edit modal
-export function bindBlockHoldInteraction(blockEl, colorClass, onHoldComplete) {
+export function bindBlockHoldInteraction(blockEl, blockColor, onHoldComplete) {
     if (!blockEl || !hasGsap()) return;
     
     let holdTimer = null;
@@ -385,7 +398,7 @@ export function bindBlockHoldInteraction(blockEl, colorClass, onHoldComplete) {
             if (!isHolding) return;
             isAnimatingShockwave = true;
             
-            const glowColor = getBlockGlowColor(colorClass);
+            const glowColor = getBlockGlowColor(blockColor);
             const container = blockEl.parentElement;
             
             // Lock pointer events during chaos so we don't trigger phantom hovers
@@ -552,7 +565,7 @@ export function animateAddedBlocks(blockElements) {
             boxShadow: '0 0 0 rgba(0,0,0,0), 0 0 0 rgba(0,0,0,0)'
         },
         {
-            boxShadow: '0 16px 32px rgba(2, 6, 23, 0.35), 0 0 16px rgba(148,163,184,0.2)',
+            boxShadow: `0 16px 32px ${readThemeValue('--block-lift-shadow')}, 0 0 16px rgba(148,163,184,0.2)`,
             duration: 0.3,
             yoyo: true,
             repeat: 1,

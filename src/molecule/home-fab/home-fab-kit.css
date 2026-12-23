@@ -1,0 +1,50 @@
+/* The shared home button in the UI kit theme. Import after home-fab.css, on pages with a theme toggle. */
+.home-fab,
+.home-fab:hover {
+    border-color: var(--border-strong);
+    background: linear-gradient(180deg, var(--glass-sheen), transparent 42%), var(--glass-strong);
+    box-shadow: var(--shadow-glass), var(--shadow-sheen);
+    color: var(--text-primary);
+}
+
+.home-fab {
+    /* Below open dialogs (80), so it never covers their title */
+    z-index: 75;
+}
+
+.home-fab::before {
+    display: none;
+}
+
+.home-fab:hover {
+    border-color: var(--accent-primary);
+}
+
+.home-fab:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+}
+
+.home-fab-label {
+    font-weight: 600;
+    letter-spacing: normal;
+    text-transform: none;
+}
+
+/* Sits left of the theme toggle, so opening its label never covers the toggle. */
+@media (min-width: 769px) {
+    .home-fab {
+        top: 1.125rem;
+        right: calc(var(--space-6) + 72px + var(--space-3));
+    }
+}
+
+/* On phones the toggle, the status pill and this button share the top row */
+@media (max-width: 768px) {
+    .home-fab {
+        position: absolute;
+        top: 0.625rem;
+        right: 0.8rem;
+        min-height: 2.75rem;
+    }
+}

@@ -36,20 +36,20 @@ function buildOverlay() {
         alignItems: 'center',
         justifyContent: 'center',
         pointerEvents: 'none',
-        background: 'rgba(2, 6, 23, 0.4)',
+        background: 'var(--scrim)',
         backdropFilter: 'blur(0px)',
         opacity: '0',
-        color: '#f8fafc',
-        fontFamily: 'Outfit, sans-serif'
+        color: 'var(--text-primary)',
+        fontFamily: 'var(--font-sans)'
     });
 
     const box = document.createElement('div');
     Object.assign(box.style, {
-        background: 'rgba(15, 23, 42, 0.9)',
-        border: '1px solid rgba(255, 255, 255, 0.1)',
+        background: 'var(--surface-card)',
+        border: '1px solid var(--border-subtle)',
         padding: '24px 32px',
-        borderRadius: '24px',
-        boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
+        borderRadius: 'var(--radius-lg)',
+        boxShadow: 'var(--shadow-strong)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -57,7 +57,7 @@ function buildOverlay() {
     });
 
     const spinner = document.createElement('div');
-    spinner.innerHTML = `<span class="iconify" data-icon="lucide:loader-2" style="font-size: 32px; color: #3b82f6; animation: spin 1s linear infinite;"></span>`;
+    spinner.innerHTML = `<span class="iconify" data-icon="lucide:loader-2" style="font-size: 32px; color: var(--accent-primary); animation: spin 1s linear infinite;"></span>`;
     
     // Fallback animation style if not defined globally
     const style = document.createElement('style');
@@ -130,7 +130,8 @@ window.addEventListener('load', () => {
 
 // Primary Handshake Listener
 window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    // Browser extensions and scripts can post empty messages here too
+    if (event.source !== window || !event.data) return;
 
     if (event.data.type === 'WEB_TOOLS_PROBE') {
         // Reply immediately with the same nonce to keep the connection alive

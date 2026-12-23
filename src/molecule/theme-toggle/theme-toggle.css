@@ -1,0 +1,128 @@
+/* Theme toggle: a Monday-to-Saturday skyline of class blocks. The sun sets as the moon rises, then the
+   windows light up. Sun, moon and window colors are illustration, so they stay the same in both themes. */
+.theme-toggle {
+    --toggle-sky: var(--surface-elevated);
+    --toggle-sun: #f59e0b;
+    --toggle-moon: #e2e8f0;
+    --toggle-window: #fcd34d;
+    --toggle-travel: 600ms cubic-bezier(0.4, 0, 0.2, 1);
+
+    flex-shrink: 0;
+    width: 72px;
+    height: 36px;
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-full);
+    background: var(--toggle-sky);
+    box-shadow: var(--shadow-sheen);
+    cursor: pointer;
+    transition: background var(--toggle-travel), border-color 180ms ease, transform 120ms ease;
+}
+
+:root[data-theme="light"] .theme-toggle {
+    --toggle-sky: var(--backdrop-3);
+}
+
+.theme-toggle:hover {
+    border-color: var(--accent-primary);
+}
+
+.theme-toggle:active {
+    transform: scale(0.95);
+}
+
+.theme-toggle:focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+}
+
+.theme-toggle svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+/* Sun and moon ride opposite sides of one wheel whose hub sits below the skyline. */
+.theme-toggle-wheel {
+    transform-origin: 36px 40px;
+    transform: rotate(180deg);
+    transition: transform var(--toggle-travel);
+}
+
+.theme-toggle:hover .theme-toggle-wheel {
+    transform: rotate(172deg);
+}
+
+:root[data-theme="light"] .theme-toggle-wheel {
+    transform: rotate(0deg);
+}
+
+:root[data-theme="light"] .theme-toggle:hover .theme-toggle-wheel {
+    transform: rotate(8deg);
+}
+
+.theme-toggle-sun {
+    fill: var(--toggle-sun);
+}
+
+.theme-toggle-moon,
+.theme-toggle-stars {
+    fill: var(--toggle-moon);
+}
+
+.theme-toggle-stars {
+    transition: opacity 300ms ease 250ms;
+}
+
+.theme-toggle-blocks {
+    fill: var(--surface-base);
+    transition: fill var(--toggle-travel);
+}
+
+:root[data-theme="light"] .theme-toggle-blocks {
+    fill: var(--accent-primary);
+}
+
+.theme-toggle-windows rect {
+    fill: var(--toggle-window);
+    transition: opacity 160ms ease calc(280ms + var(--window-order) * 60ms);
+}
+
+:root[data-theme="light"] .theme-toggle-stars,
+:root[data-theme="light"] .theme-toggle-windows rect {
+    opacity: 0;
+    transition-delay: 0ms;
+}
+
+/* Circular theme wave. Scoped to the switch so the page-to-page view transition keeps its own animation. */
+:root[data-theme-switching]::view-transition-old(root),
+:root[data-theme-switching]::view-transition-new(root) {
+    animation: none;
+    mix-blend-mode: normal;
+    height: 100%;
+    overflow: clip;
+}
+
+:root[data-theme-switching]::view-transition-old(root) {
+    z-index: 1;
+}
+
+:root[data-theme-switching]::view-transition-new(root) {
+    z-index: 9999;
+}
+
+/* The wave must reveal finished colors, so nothing but the toggle fades while it runs. */
+:root[data-theme-switching] *:not(.theme-toggle, .theme-toggle *),
+:root[data-theme-switching] *:not(.theme-toggle, .theme-toggle *)::before,
+:root[data-theme-switching] *:not(.theme-toggle, .theme-toggle *)::after {
+    transition: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+
+    .theme-toggle,
+    .theme-toggle * {
+        transition: none !important;
+    }
+}
