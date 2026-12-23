@@ -138,24 +138,23 @@ export function getCourseDisplayLabel(courseCode) {
 
 /* SVG Graph Element Selectors */
 export function getGraphNodes(svgElement) {
-    // :scope > excludes layer containers (e.g. "nodes-layer", mermaid's "nodes") whose class
-    // also happens to contain the substring "node" but whose shape is several levels deep, not a direct child
-    const nodeCandidates = svgElement.querySelectorAll('g.node, g[class*="node"]');
-    return Array.from(nodeCandidates).filter((nodeElement) => {
-        return Boolean(nodeElement.querySelector(':scope > rect, :scope > polygon, :scope > circle, :scope > ellipse'));
-    });
+    return Array.from(svgElement.querySelectorAll('g.node'));
 }
 
+/* The custom engine wraps each edge in a group, while Mermaid draws bare paths */
 export function getGraphEdges(svgElement) {
-    const edgeCandidates = svgElement.querySelectorAll('g.edge, g.edgePath, g[class*="edge"], g[id^="L-"], g[id^="L_"]');
-    const uniqueEdges = new Set();
+    return Array.from(svgElement.querySelectorAll('g.edge, g.edgePaths > path'));
+}
 
-    Array.from(edgeCandidates).forEach((edgeElement) => {
-        // :scope > excludes layer containers (e.g. "edges-layer") matched by the broad substring selector above
-        if (edgeElement.querySelector(':scope > path')) uniqueEdges.add(edgeElement);
-    });
+export function getEdgePath(edgeElement) {
+    return edgeElement.matches('path') ? edgeElement : edgeElement.querySelector('path');
+}
 
-    return Array.from(uniqueEdges);
+/** Counts from the data, because each engine draws its nodes and edges differently */
+export function countGraphElements() {
+    let edgeCount = 0;
+    adjacencyGraph.forEach(({ outgoing }) => { edgeCount += outgoing.size; });
+    return { nodeCount: adjacencyGraph.size, edgeCount };
 }
 
 /* Adjacency Graph Construction */
@@ -390,7 +389,7 @@ export function resolveEdgeKey(edgeElement, nodeCenterLookup = []) {
     const targetAttr = edgeElement.getAttribute('data-target');
     if (sourceAttr && targetAttr) return `${sourceAttr}->${targetAttr}`;
 
-    const edgePath = edgeElement.querySelector('path');
+    const edgePath = getEdgePath(edgeElement);
 
     const classTokens = `${edgeElement.getAttribute('class') ?? ''} ${edgePath?.getAttribute('class') ?? ''}`;
     const sourceClassMatch = classTokens.match(/(?:^|\s)LS-([A-Za-z0-9_\-]+)(?=\s|$)/);

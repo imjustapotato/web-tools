@@ -16,16 +16,11 @@ import mermaid from 'mermaid';
 export function initializeMermaid() {
     mermaid.initialize({
         startOnLoad: false,
+        // Colors come from the page tokens (see "Legacy engine" in graph.css), so both themes work
         theme: 'base',
-        themeVariables: {
-            darkMode: true,
-            background: '#0f172a',
-            primaryColor: '#1e293b',
-            primaryTextColor: '#f8fafc',
-            primaryBorderColor: '#334155',
-            lineColor: '#94a3b8',
-            fontFamily: "'Open Sans', sans-serif"
-        }
+        themeVariables: { fontFamily: "'Open Sans', sans-serif" },
+        // Natural size instead of the window's width, so 1:1 is readable like in the Modern engine
+        flowchart: { useMaxWidth: false }
     });
 
     // Expose globally for the Companion Extension hook which calls window.mermaid
@@ -50,6 +45,9 @@ export function buildMermaidCode(courses) {
 
 /** Renders Mermaid code string to SVG — caller handles errors */
 export async function renderMermaidSvg(mermaidCode) {
-    const { svg } = await window.mermaid.render('mermaid-svg', mermaidCode);
+    // The default class writes inline !important colors that no stylesheet can override.
+    // It stays in the copied code, where it styles the graph in other Mermaid editors.
+    const themedCode = mermaidCode.replace(/^classDef default .*$/m, '');
+    const { svg } = await window.mermaid.render('mermaid-svg', themedCode);
     return svg;
 }

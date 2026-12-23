@@ -32,13 +32,14 @@ import { applyDimming, clearDimming } from './dimming-engine.js';
 import { buildSmoothPath, buildReversedSmoothPath } from './path-utils.js';
 
 /* Timing */
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 const EDGE_DRAW_SECONDS = 0.4;
 const NODE_GLOW_SECONDS = 0.25;
 const WAVE_GAP_SECONDS = 0.05;
 const STAGGER_SECONDS = 0.20; // Constant per-edge stagger value; increase or decrease to speed up or slow down the animation overall
 
 /* Flow effect (ambient dash scroll along active edges) is CSS-driven via the
-   `edge--flowing` class — see styles.css. Above FLOW_MAX_EDGES chain edges the full-chain
+   `edge--flowing` class — see graph.css. Above FLOW_MAX_EDGES chain edges the full-chain
    flow is replaced by a near-chain flow: only the first FLOW_NEAR_WAVES BFS waves
    (the closest prerequisite edges) keep the scroll; deeper edges fall back to solid stroke. */
 const EDGE_FLOW_CLASS = 'edge--flowing';
@@ -46,12 +47,12 @@ const FLOW_MAX_EDGES = 30;
 const FLOW_NEAR_WAVES = 2; // Waves that always flow when the cap is hit
 
 /* Visual tokens */
-const GLOW_SELECTED = 'drop-shadow(0 0 12px #86efac) drop-shadow(0 0 24px rgba(134,239,172,0.9))';
-const GLOW_DIRECT = 'drop-shadow(0 0 10px #60a5fa)';
-const GLOW_OTHER = 'drop-shadow(0 0 8px #fb923c)';
-const STROKE_ACTIVE_EDGE = '#60a5fa';
-const STROKE_DEFAULT_NODE = '#334155';
-const STROKE_DEFAULT_EDGE = '#94a3b8';
+const STROKE_SELECTED = 'var(--graph-selected)';
+const STROKE_DIRECT = 'var(--graph-direct)';
+const STROKE_OTHER = 'var(--graph-indirect)';
+const GLOW_SELECTED = `drop-shadow(0 0 12px ${STROKE_SELECTED}) drop-shadow(0 0 24px ${STROKE_SELECTED})`;
+const GLOW_DIRECT = `drop-shadow(0 0 10px ${STROKE_DIRECT})`;
+const GLOW_OTHER = `drop-shadow(0 0 8px ${STROKE_OTHER})`;
 
 /**
  * Runs the shockwave prerequisite animation on the custom engine's SVG.
@@ -125,16 +126,14 @@ export function clearCustomAnimations(svgElement) {
         if (!shape) return;
 
         shape.style.filter = 'none';
+        // Paint goes back to the stylesheet at once; its transition fades to the resting or subject-state color
+        gsap.set(shape, { clearProps: 'stroke,strokeWidth' });
         gsap.to(shape, {
-            stroke: STROKE_DEFAULT_NODE,
-            strokeWidth: 2,
             scale: 1,
             duration: 0.3,
             ease: 'power2.out',
             transformOrigin: '50% 50%',
-            // Clear inline paint too so the resting default is CSS-governed (lets the
-            // declarative trace/hover-preview classes own stroke after a deselect)
-            onComplete: () => gsap.set(shape, { clearProps: 'transform,stroke,strokeWidth' })
+            onComplete: () => gsap.set(shape, { clearProps: 'transform' })
         });
     });
 
@@ -144,15 +143,7 @@ export function clearCustomAnimations(svgElement) {
 
         restorePathDirection(path);
         path.style.filter = 'none';
-        // Clear flow dash props immediately so the deselect transition runs on a solid stroke
-        gsap.set(path, { clearProps: 'strokeDasharray,strokeDashoffset' });
-        gsap.to(path, {
-            stroke: STROKE_DEFAULT_EDGE,
-            strokeWidth: 1.5,
-            duration: 0.3,
-            ease: 'power2.out',
-            onComplete: () => gsap.set(path, { clearProps: 'stroke,strokeWidth' })
-        });
+        gsap.set(path, { clearProps: 'stroke,strokeWidth,strokeDasharray,strokeDashoffset' });
     });
 }
 
@@ -172,6 +163,7 @@ export function stripInlineVisuals(svgElement) {
     gsap.killTweensOf(shapes);
     gsap.killTweensOf(paths);
 
+    clearEdgeFlowClasses(svgElement);
     paths.forEach((path) => {
         restorePathDirection(path);
         path.style.filter = 'none';
@@ -191,12 +183,7 @@ function resetInlineState(svgElement) {
         const shape = nodeElement.querySelector('rect');
         if (!shape) return;
         shape.style.filter = 'none';
-        gsap.set(shape, {
-            stroke: STROKE_DEFAULT_NODE,
-            strokeWidth: 2,
-            scale: 1,
-            transformOrigin: '50% 50%'
-        });
+        gsap.set(shape, { clearProps: 'transform,stroke,strokeWidth' });
     });
 
     getGraphEdges(svgElement).forEach((edgeElement) => {
@@ -204,11 +191,7 @@ function resetInlineState(svgElement) {
         if (!path) return;
         restorePathDirection(path);
         path.style.filter = 'none';
-        gsap.set(path, {
-            stroke: STROKE_DEFAULT_EDGE,
-            strokeWidth: 1.5,
-            clearProps: 'strokeDasharray,strokeDashoffset'
-        });
+        gsap.set(path, { clearProps: 'stroke,strokeWidth,strokeDasharray,strokeDashoffset' });
     });
 }
 
@@ -243,13 +226,15 @@ function glowSelectedNode(svgElement, selectedCode, timeline) {
 
     timeline.call(() => { shape.style.filter = GLOW_SELECTED; }, null, 0);
     timeline.to(shape, {
-        stroke: '#86efac',
+        stroke: STROKE_SELECTED,
         strokeWidth: 3,
         scale: 1.05,
         duration: 0.3,
         ease: 'power2.out',
         transformOrigin: '50% 50%'
     }, 0);
+
+    if (prefersReducedMotion.matches) return;
 
     // Pulse the selected node
     timeline.to(shape, {
@@ -287,7 +272,7 @@ function hideChainEdges(edgesByWave, timeline) {
         timeline.set(path, {
             strokeDasharray: totalLength,
             strokeDashoffset: totalLength,
-            stroke: STROKE_ACTIVE_EDGE,
+            stroke: STROKE_DIRECT,
             strokeWidth: 2.5
         }, 0);
     });
@@ -356,7 +341,7 @@ function animateWaveNodes(allNodeElements, nodeDistanceMap, targetDistance, time
         if (!shape) return;
 
         const glowFilter = targetDistance === 1 ? GLOW_DIRECT : GLOW_OTHER;
-        const strokeColor = targetDistance === 1 ? '#60a5fa' : '#fb923c';
+        const strokeColor = targetDistance === 1 ? STROKE_DIRECT : STROKE_OTHER;
         const strokeWidth = targetDistance === 1 ? 2.4 : 2.2;
         const scale = targetDistance === 1 ? 1.02 : 1.01;
 

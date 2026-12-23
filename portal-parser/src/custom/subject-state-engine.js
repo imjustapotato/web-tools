@@ -12,7 +12,7 @@
  * Colors each node by the student's real completion status (passed/active/
  * pending/failed), fed by the Companion extension's Network Map scrape.
  * Declarative CSS class state — composes with dimming/trace/selection
- * layers instead of fighting them (see styles.css).
+ * layers instead of fighting them (see graph.css).
  *
  * Also draws a small corner badge per node. Icons are plain SVG primitives
  * (not <foreignObject>+Iconify) so they rasterize correctly for the planned
@@ -23,7 +23,7 @@
 import { getGraphNodes, extractCourseCodeFromNodeElement } from '../core/graph-data.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-const SUBJECT_STATES = ['passed', 'active', 'pending', 'failed'];
+export const SUBJECT_STATES = ['passed', 'active', 'pending', 'failed'];
 const STATE_CLASSES = SUBJECT_STATES.map((state) => `node--${state}`);
 const BADGE_CLASS = 'node-badge';
 const BADGE_RADIUS = 9;
@@ -71,11 +71,7 @@ function buildStateIcon(state) {
     if (state === 'passed') {
         const check = createElement('polyline');
         check.setAttribute('points', '-4,0 -1,3.5 4.5,-3.5');
-        check.setAttribute('fill', 'none');
-        check.setAttribute('stroke', '#0f172a');
-        check.setAttribute('stroke-width', '1.8');
-        check.setAttribute('stroke-linecap', 'round');
-        check.setAttribute('stroke-linejoin', 'round');
+        check.setAttribute('class', 'node-badge__line');
         return check;
     }
 
@@ -83,15 +79,13 @@ function buildStateIcon(state) {
         // Right half of the badge circle, filled — a "half circle" glyph (mdi:circle-half-full)
         const halfCircle = createElement('path');
         halfCircle.setAttribute('d', `M0,${-BADGE_RADIUS} A${BADGE_RADIUS},${BADGE_RADIUS} 0 0 1 0,${BADGE_RADIUS} Z`);
-        halfCircle.setAttribute('fill', '#0f172a');
+        halfCircle.setAttribute('class', 'node-badge__fill');
         return halfCircle;
     }
 
     if (state === 'failed') {
         const group = createElement('g');
-        group.setAttribute('stroke', '#0f172a');
-        group.setAttribute('stroke-width', '1.8');
-        group.setAttribute('stroke-linecap', 'round');
+        group.setAttribute('class', 'node-badge__line');
 
         const lineA = createElement('line');
         lineA.setAttribute('x1', '-3.5'); lineA.setAttribute('y1', '-3.5');

@@ -3,12 +3,14 @@
  * Visualizes course dependencies and selection states.
  */
 import gsap from 'gsap';
+import { getEdgePath } from './src/core/graph-data.js';
 
 /* 1. Animation Constants & Tokens */
 const TRAIL_STEP_SECONDS = 0.15;
-const GLOW_SELECTED = 'drop-shadow(0 0 12px #86efac) drop-shadow(0 0 24px rgba(134,239,172,0.9))';
-const GLOW_DIRECT = 'drop-shadow(0 0 10px #60a5fa)';
-const GLOW_OTHER = 'drop-shadow(0 0 8px #fb923c)';
+const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const GLOW_SELECTED = 'drop-shadow(0 0 12px var(--graph-selected)) drop-shadow(0 0 24px var(--graph-selected))';
+const GLOW_DIRECT = 'drop-shadow(0 0 10px var(--graph-direct))';
+const GLOW_OTHER = 'drop-shadow(0 0 8px var(--graph-indirect))';
 
 /* 2. Global Reset Logic */
 /**
@@ -29,15 +31,17 @@ export function clearAllNodeHighlights(svgElement, { getGraphNodes, getGraphEdge
         const shape = nodeElement.querySelector('rect, polygon, circle, ellipse');
         const textElements = getNodeTextElements(nodeElement);
 
+        // Inline paint is cleared at the end, or it would survive a theme switch
         if (shape) {
             setNodeGlow(shape, 'none');
             gsap.to(shape, {
                 duration: 0.3,
                 ease: 'power2.out',
                 scale: 1,
-                stroke: '#334155',
+                stroke: 'var(--graph-node-stroke)',
                 strokeWidth: 2,
-                transformOrigin: '50% 50%'
+                transformOrigin: '50% 50%',
+                onComplete: () => gsap.set(shape, { clearProps: 'transform,stroke,strokeWidth' })
             });
         }
 
@@ -51,15 +55,16 @@ export function clearAllNodeHighlights(svgElement, { getGraphNodes, getGraphEdge
             gsap.to(textElements, {
                 duration: 0.3,
                 ease: 'power2.out',
-                color: '#f8fafc',
-                fill: '#f8fafc'
+                color: 'var(--graph-code)',
+                fill: 'var(--graph-code)',
+                onComplete: () => gsap.set(textElements, { clearProps: 'color,fill' })
             });
         }
     });
 
     // Reset edge paths
     allEdges.forEach((edgeElement) => {
-        const path = edgeElement.querySelector('path');
+        const path = getEdgePath(edgeElement);
         if (path) {
             path.style.filter = 'none';
             path.style.pointerEvents = 'auto';
@@ -67,10 +72,11 @@ export function clearAllNodeHighlights(svgElement, { getGraphNodes, getGraphEdge
                 duration: 0.3,
                 ease: 'power2.out',
                 opacity: 1,
-                stroke: '#94a3b8',
+                stroke: 'var(--graph-edge)',
                 strokeWidth: 1.5,
                 strokeDasharray: 'none',
-                strokeDashoffset: 0
+                strokeDashoffset: 0,
+                onComplete: () => gsap.set(path, { clearProps: 'opacity,stroke,strokeWidth,strokeDasharray,strokeDashoffset' })
             });
         }
     });
@@ -139,7 +145,7 @@ function ensureArrowheadMarkerExists(svgElement) {
 
     const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
     path.setAttribute('d', 'M0,0 L0,7 L9,3.5 z');
-    path.setAttribute('fill', '#60a5fa');
+    path.setAttribute('class', 'edge-arrow');
     marker.appendChild(path);
     defs.appendChild(marker);
 }
@@ -182,7 +188,7 @@ function applyBackgroundNodeState(nodeElement, shape, textElements, timeline, se
         duration: 0.3,
         ease: 'power2.out',
         scale: 1,
-        stroke: '#1f2937',
+        stroke: 'var(--graph-node-stroke)',
         strokeWidth: 1.6,
         transformOrigin: '50% 50%'
     }, 0);
@@ -191,8 +197,8 @@ function applyBackgroundNodeState(nodeElement, shape, textElements, timeline, se
         timeline.to(textElements, {
             duration: 0.3,
             ease: 'power2.out',
-            color: '#64748b',
-            fill: '#64748b'
+            color: 'var(--graph-text-dimmed)',
+            fill: 'var(--graph-text-dimmed)'
         }, 0);
     }
 }
@@ -207,13 +213,13 @@ function applyActiveNodeState(nodeElement, shape, textElements, timeline, distan
     timeline.to(nodeElement, { duration: 0.2, opacity: 1 }, 0);
     timeline.to(shape, {
         duration: 0.2,
-        stroke: '#475569',
+        stroke: 'var(--graph-node-stroke)',
         strokeWidth: 2,
         transformOrigin: '50% 50%'
     }, 0);
 
     if (textElements.length > 0) {
-        timeline.to(textElements, { duration: 0.2, color: '#ffffff', fill: '#ffffff' }, 0);
+        timeline.to(textElements, { duration: 0.2, color: 'var(--graph-code)', fill: 'var(--graph-code)' }, 0);
     }
 
     timeline.call(() => setNodeGlow(shape, config.glow), null, arrivalDelay);
@@ -227,7 +233,7 @@ function applyActiveNodeState(nodeElement, shape, textElements, timeline, distan
         transformOrigin: '50% 50%'
     }, arrivalDelay);
 
-    if (distance === 0) {
+    if (distance === 0 && !prefersReducedMotion.matches) {
         timeline.to(shape, {
             scale: 1.07,
             repeat: -1,
@@ -241,12 +247,12 @@ function applyActiveNodeState(nodeElement, shape, textElements, timeline, distan
 /** Returns visual tokens based on node proximity to selection */
 function getActiveNodeVisualConfig(distance) {
     if (distance === 0) {
-        return { glow: GLOW_SELECTED, scale: 1.05, stroke: '#86efac', strokeWidth: 3 };
+        return { glow: GLOW_SELECTED, scale: 1.05, stroke: 'var(--graph-selected)', strokeWidth: 3 };
     }
     if (distance === 1) {
-        return { glow: GLOW_DIRECT, scale: 1.02, stroke: '#60a5fa', strokeWidth: 2.4 };
+        return { glow: GLOW_DIRECT, scale: 1.02, stroke: 'var(--graph-direct)', strokeWidth: 2.4 };
     }
-    return { glow: GLOW_OTHER, scale: 1.01, stroke: '#fb923c', strokeWidth: 2.2 };
+    return { glow: GLOW_OTHER, scale: 1.01, stroke: 'var(--graph-indirect)', strokeWidth: 2.2 };
 }
 
 /* 6. Edge State Management */
@@ -256,7 +262,7 @@ function animateEdgesInChain(edges, timeline, context) {
 
     edges.forEach((edgeElement) => {
         const edgeKey = resolveEdgeKey(edgeElement, nodeCenterLookup);
-        const path = edgeElement.querySelector('path');
+        const path = getEdgePath(edgeElement);
         if (!path) return;
 
         if (edgeKey && visitedEdges.has(edgeKey)) {
@@ -267,13 +273,13 @@ function animateEdgesInChain(edges, timeline, context) {
             timeline.to(path, {
                 duration: 0.3,
                 ease: 'power2.out',
-                stroke: '#60a5fa',
+                stroke: 'var(--graph-direct)',
                 strokeWidth: 2.8,
                 opacity: 1
             }, delay);
 
             timeline.call(() => {
-                path.style.filter = 'drop-shadow(0 0 5px #60a5fa)';
+                path.style.filter = 'drop-shadow(0 0 5px var(--graph-direct))';
             }, null, delay);
         } else {
             applyBackgroundEdgeState(path, timeline);
@@ -287,7 +293,7 @@ function applyBackgroundEdgeState(path, timeline) {
     path.style.pointerEvents = 'none';
     timeline.set(path, { 
         opacity: 1, 
-        stroke: '#94a3b8', 
+        stroke: 'var(--graph-edge)', 
         strokeWidth: 1.5, 
         strokeDasharray: 'none', 
         strokeDashoffset: 0 

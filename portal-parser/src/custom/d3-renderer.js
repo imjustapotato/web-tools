@@ -22,22 +22,13 @@ import { buildSmoothPath } from './path-utils.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const TITLE_MAX_CHARS = 40;
 
-/* Visual tokens — mirrors the Mermaid theme for visual parity */
+/* Shape and type only: every color lives in graph.css, so it follows the theme */
 const STYLE = {
-    nodeFill: '#1e293b',
-    nodeStroke: '#334155',
-    nodeStrokeWidth: 2,
     nodeRadius: 8,
-    codeColor: '#f8fafc',
     codeFontSize: 12,
     codeFontWeight: '700',
-    titleColor: '#94a3b8',
     titleFontSize: 10,
-    headerLabelColor: '#64748b',
     headerLabelFontSize: 13,
-    edgeStroke: '#94a3b8',
-    edgeStrokeWidth: 1.5,
-    arrowFill: '#94a3b8',
     arrowMarkerId: 'ce-arrowhead',
     font: "'Open Sans', sans-serif",
 };
@@ -92,9 +83,8 @@ function buildHeadersLayer(rowHeaders, colHeaders) {
     headersLayer.classList.add('grid-headers-layer');
 
     [...rowHeaders, ...colHeaders].forEach(({ label, x, y }) => {
-        const text = buildText(label, y, STYLE.headerLabelColor, STYLE.headerLabelFontSize, '700');
+        const text = buildText('grid-header-label', label, y, STYLE.headerLabelFontSize, '700');
         text.setAttribute('x', x);
-        text.classList.add('grid-header-label');
         headersLayer.appendChild(text);
     });
 
@@ -126,17 +116,14 @@ function buildNodeElement(nodeData) {
     rect.setAttribute('width', width);
     rect.setAttribute('height', height);
     rect.setAttribute('rx', STYLE.nodeRadius);
-    rect.setAttribute('fill', STYLE.nodeFill);
-    rect.setAttribute('stroke', STYLE.nodeStroke);
-    rect.setAttribute('stroke-width', STYLE.nodeStrokeWidth);
     group.appendChild(rect);
 
     // Course code — vertically centered if no title, shifted up if title present
     const codeY = displayTitle ? '-8' : '4';
-    group.appendChild(buildText(courseCode, codeY, STYLE.codeColor, STYLE.codeFontSize, STYLE.codeFontWeight));
+    group.appendChild(buildText('node-code', courseCode, codeY, STYLE.codeFontSize, STYLE.codeFontWeight));
 
     if (displayTitle) {
-        group.appendChild(buildText(displayTitle, '12', STYLE.titleColor, STYLE.titleFontSize, '400'));
+        group.appendChild(buildText('node-title', displayTitle, '12', STYLE.titleFontSize, '400'));
     }
 
     return group;
@@ -155,9 +142,6 @@ function buildEdgeElement(sourceCode, targetCode, edgeData) {
     // Store raw points so the animation controller can reverse the path without
     // parsing the SVG d string (which would be fragile with bezier commands).
     path.setAttribute('data-points', JSON.stringify(points));
-    path.setAttribute('stroke', STYLE.edgeStroke);
-    path.setAttribute('stroke-width', STYLE.edgeStrokeWidth);
-    path.setAttribute('fill', 'none');
     path.setAttribute('marker-end', `url(#${STYLE.arrowMarkerId})`);
     group.appendChild(path);
 
@@ -178,19 +162,19 @@ function buildDefs() {
 
     const arrowPath = createElement('path');
     arrowPath.setAttribute('d', 'M0,0 L0,7 L9,3.5 z');
-    arrowPath.setAttribute('fill', STYLE.arrowFill);
+    arrowPath.setAttribute('class', 'edge-arrow');
     marker.appendChild(arrowPath);
     defs.appendChild(marker);
 
     return defs;
 }
 
-function buildText(content, y, fill, fontSize, fontWeight) {
+function buildText(className, content, y, fontSize, fontWeight) {
     const text = createElement('text');
+    text.setAttribute('class', className);
     text.setAttribute('text-anchor', 'middle');
     text.setAttribute('dominant-baseline', 'auto');
     text.setAttribute('y', y);
-    text.setAttribute('fill', fill);
     text.setAttribute('font-size', fontSize);
     text.setAttribute('font-weight', fontWeight);
     text.setAttribute('font-family', STYLE.font);

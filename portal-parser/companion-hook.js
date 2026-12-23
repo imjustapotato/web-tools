@@ -159,7 +159,7 @@ function initCompanionHandshake() {
 }
 
 window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || !event.data) return;
 
     if (event.data.type === 'WEB_TOOLS_HEARTBEAT_RESPONSE') {
         if (companionHandshakeTimeout) {

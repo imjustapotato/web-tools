@@ -1,0 +1,265 @@
+/**
+ * Graph look for both engines. The PNG export copies these rules and the values of their
+ * tokens into the image, so everything that colors a graph belongs in this file.
+ */
+
+/* Plain hex wherever GSAP animates the color: it cannot tween color-mix() or nested variables. */
+:root {
+    --graph-canvas: #020d10;
+    --graph-node-fill: #0f2a30;
+    --graph-node-stroke: #2b4a50;
+    --graph-code: #f8fafc;
+    --graph-title: #93b3b8;
+    --graph-text-dimmed: #5f7b80;
+    --graph-edge: #7d9ba0;
+    --graph-edge-hover: #e2e8f0;
+
+    /* Selection: the subject, what it needs directly, what those need in turn */
+    --graph-selected: #2dd4bf;
+    --graph-direct: #38bdf8;
+    --graph-indirect: #fb923c;
+    /* Trace: what the subject unlocks */
+    --graph-trace: #a78bfa;
+
+    --graph-passed: var(--success);
+    --graph-active: var(--accent-blue);
+    --graph-pending: var(--warning);
+    --graph-failed: var(--danger);
+    --graph-badge-ink: #020d10;
+}
+
+:root[data-theme="light"] {
+    --graph-canvas: #f4f7fb;
+    --graph-node-fill: #ffffff;
+    --graph-node-stroke: #b6c2d2;
+    --graph-code: #0f172a;
+    --graph-title: #475569;
+    --graph-text-dimmed: #8b99ab;
+    --graph-edge: #7c8ba1;
+    --graph-edge-hover: #1e293b;
+
+    --graph-selected: #0f766e;
+    --graph-direct: #0369a1;
+    --graph-indirect: #c2410c;
+    --graph-trace: #7c3aed;
+
+    --graph-badge-ink: #ffffff;
+}
+
+#graph-container svg {
+    flex-shrink: 0;
+    max-width: none !important;
+}
+
+/* Modern engine */
+.custom-engine-svg {
+    display: block;
+    overflow: visible;
+}
+
+.custom-engine-svg .node {
+    cursor: pointer;
+    transition: opacity 300ms ease;
+}
+
+/* Child selectors throughout, so a node's state never recolors the badges inside it */
+.custom-engine-svg .node > rect {
+    fill: var(--graph-node-fill);
+    stroke: var(--graph-node-stroke);
+    stroke-width: 2;
+    transition: stroke 200ms ease, stroke-width 200ms ease;
+}
+
+.custom-engine-svg .node-code {
+    fill: var(--graph-code);
+}
+
+.custom-engine-svg .node-title {
+    fill: var(--graph-title);
+}
+
+.custom-engine-svg .edge {
+    transition: opacity 300ms ease;
+}
+
+.custom-engine-svg .edge > path {
+    fill: none;
+    stroke: var(--graph-edge);
+    stroke-width: 1.5;
+    transition: stroke 120ms ease, stroke-width 120ms ease;
+}
+
+.custom-engine-svg .edge-arrow {
+    fill: var(--graph-edge);
+}
+
+/* Year/Term grid headers are SVG text, so they pan and zoom with the graph */
+.custom-engine-svg .grid-header-label {
+    fill: var(--graph-title);
+}
+
+/* Custom layout mode: nodes can be dragged */
+.custom-engine-svg.is-custom-layout .node {
+    cursor: grab;
+}
+
+.custom-engine-svg.is-custom-layout .node:active {
+    cursor: grabbing;
+}
+
+/* Touch has no cursor, so the outline shows that a held subject now follows the finger */
+.custom-engine-svg .node.is-held > rect {
+    stroke: var(--graph-selected);
+    stroke-width: 5;
+}
+
+/* Dimming is a class and never a tween, so an interrupted animation cannot leave it stuck.
+   The root class turns it on; the chain and trace classes keep their elements lit. */
+.custom-engine-svg:is(.has-active-selection, .has-active-trace) .node {
+    opacity: 0.28;
+}
+
+.custom-engine-svg:is(.has-active-selection, .has-active-trace) .edge {
+    opacity: 0.1;
+}
+
+.custom-engine-svg.has-active-selection :is(.node--in-chain, .edge--in-chain),
+.custom-engine-svg.has-active-trace :is(.node--in-trace, .edge--in-trace) {
+    opacity: 1;
+}
+
+.custom-engine-svg .edge--hover-linked > path {
+    stroke: var(--graph-edge-hover);
+    stroke-width: 2;
+}
+
+/* Subject states from the Companion. Strokes only, so they combine with dimming and selection. */
+.custom-engine-svg :is(.node--passed, .node--active, .node--pending, .node--failed) > rect {
+    stroke-width: 2.4;
+}
+
+.custom-engine-svg .node--passed > rect {
+    stroke: var(--graph-passed);
+}
+
+.custom-engine-svg .node--active > rect {
+    stroke: var(--graph-active);
+}
+
+.custom-engine-svg .node--pending > rect {
+    stroke: var(--graph-pending);
+}
+
+.custom-engine-svg .node--failed > rect {
+    stroke: var(--graph-failed);
+}
+
+/* After the states, because a traced node shows the trace color */
+.custom-engine-svg .node--in-trace > rect {
+    stroke: var(--graph-trace);
+    stroke-width: 2.4;
+}
+
+.custom-engine-svg .edge--in-trace > path {
+    stroke: var(--graph-trace);
+    stroke-width: 2.5;
+}
+
+/* Dashes run from prerequisite to subject along the lit links */
+.custom-engine-svg :is(.edge--flowing, .edge--in-trace) > path {
+    stroke-dasharray: 8 28;
+    animation: edge-flow-scroll 0.9s linear infinite;
+}
+
+@keyframes edge-flow-scroll {
+    to { stroke-dashoffset: -36; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .custom-engine-svg :is(.edge--flowing, .edge--in-trace) > path {
+        animation: none;
+        stroke-dasharray: none;
+    }
+}
+
+/* Corner badges: the subject state at the top right, the neutral year/term pill at the top left */
+.custom-engine-svg .node-badge circle {
+    stroke: var(--graph-canvas);
+    stroke-width: 1.5;
+}
+
+.custom-engine-svg .node-badge--passed circle {
+    fill: var(--graph-passed);
+}
+
+.custom-engine-svg .node-badge--active circle {
+    fill: var(--graph-active);
+}
+
+/* The ring keeps the empty half visible as part of the badge */
+.custom-engine-svg .node-badge--pending circle {
+    fill: var(--graph-pending);
+    stroke: var(--graph-pending);
+}
+
+.custom-engine-svg .node-badge--failed circle {
+    fill: var(--graph-failed);
+}
+
+.custom-engine-svg .node-badge__line {
+    fill: none;
+    stroke: var(--graph-badge-ink);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.custom-engine-svg .node-badge__fill {
+    fill: var(--graph-badge-ink);
+}
+
+.custom-engine-svg .node-badge--year-term rect {
+    fill: var(--graph-canvas);
+    stroke: var(--graph-node-stroke);
+    stroke-width: 1;
+}
+
+.custom-engine-svg .node-badge--year-term text {
+    fill: var(--graph-code);
+    font-size: 9px;
+    font-weight: 600;
+    font-family: 'Open Sans', sans-serif;
+}
+
+/* Legacy engine. Mermaid writes its own styles into the SVG under its id, so these need the id to win. */
+#mermaid-svg.legacy-engine-svg .node {
+    cursor: pointer;
+}
+
+#mermaid-svg.legacy-engine-svg .node rect {
+    fill: var(--graph-node-fill);
+    stroke: var(--graph-node-stroke);
+    stroke-width: 2px;
+    rx: 8px;
+    ry: 8px;
+}
+
+#mermaid-svg.legacy-engine-svg .node.node-selected rect {
+    stroke: var(--graph-selected);
+    stroke-width: 3px;
+}
+
+#mermaid-svg.legacy-engine-svg .nodeLabel {
+    color: var(--graph-code);
+}
+
+#mermaid-svg.legacy-engine-svg .edgePaths path {
+    fill: none;
+    stroke: var(--graph-edge);
+    stroke-width: 2px;
+}
+
+#mermaid-svg.legacy-engine-svg .marker {
+    fill: var(--graph-edge);
+    stroke: var(--graph-edge);
+}

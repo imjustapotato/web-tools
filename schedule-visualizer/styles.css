@@ -1,8 +1,9 @@
 @import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;500;600;700;800&display=swap');
 @import '../src/styles/ui-kit.css';
 @import '../src/molecule/home-fab/home-fab.css';
+@import '../src/molecule/home-fab/home-fab-kit.css';
 @import '../src/molecule/theme-toggle/theme-toggle.css';
-@import './companion.css';
+@import '../src/molecule/companion-pill/companion-pill.css';
 @import './export/export-sheet.css';
 
 /* Values this tool needs that the kit does not define */
@@ -10,7 +11,6 @@
     --page-transition-ms: 320ms;
     --scrim: rgba(2, 13, 16, 0.74);
     --input-edge: color-mix(in srgb, var(--text-muted) 75%, transparent);
-    --pill-shadow: rgba(0, 0, 0, 0.5);
 
     /* Read by anim.js when a block lifts or glows */
     --block-lift-shadow: rgba(0, 0, 0, 0.35);
@@ -33,7 +33,6 @@
 
 :root[data-theme="light"] {
     --scrim: rgba(15, 23, 42, 0.42);
-    --pill-shadow: rgba(30, 41, 59, 0.25);
     --block-lift-shadow: rgba(30, 41, 59, 0.2);
     --block-glow-alpha: 0.35;
 }
@@ -131,40 +130,34 @@ body.page-leaving {
     justify-self: end;
 }
 
-/* The shared home button takes this page's theme. */
-.home-fab,
-.home-fab:hover {
-    border-color: var(--border-strong);
-    background: linear-gradient(180deg, var(--glass-sheen), transparent 42%), var(--glass-strong);
-    box-shadow: var(--shadow-glass), var(--shadow-sheen);
-    color: var(--text-primary);
+/* The pill is centered, but slides right on narrow windows so it clears the title and stops before the home button */
+.companion-status-pill {
+    --title-row-clearance: 36.25rem;
+    --pill-left: max(50%, min(var(--title-row-clearance), 100% - 18.5rem));
 }
 
-.home-fab {
-    /* Below open dialogs (80), so it never covers their title */
-    z-index: 75;
+/* The live connection badge makes the title row longer */
+:root:has(.portal-connection-badge) .companion-status-pill {
+    --title-row-clearance: 44rem;
 }
 
-.home-fab::before {
-    display: none;
-}
-
-.home-fab:hover {
-    border-color: var(--accent-primary);
-}
-
-.home-fab-label {
+/* Visual confirmation of the bridge connection to the extension portal */
+.portal-connection-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-full);
+    border: 1px solid color-mix(in srgb, var(--accent-sky) 35%, transparent);
+    background: color-mix(in srgb, var(--accent-sky) 10%, transparent);
+    color: var(--accent-sky);
+    font-size: 0.6875rem;
     font-weight: 600;
-    letter-spacing: normal;
-    text-transform: none;
+    line-height: 1rem;
 }
 
-/* Sits left of the theme toggle, so opening its label never covers the toggle. */
-@media (min-width: 769px) {
-    .home-fab {
-        top: 1.125rem;
-        right: calc(var(--space-6) + 72px + var(--space-3));
-    }
+.portal-connection-badge .iconify {
+    font-size: 0.85rem;
 }
 
 .app-content {
@@ -215,8 +208,7 @@ body.page-leaving {
 .saved-schedule-item:focus-visible,
 .color-btn:focus-visible,
 .toast-dismiss:focus-visible,
-.remove-secondary-day-btn:focus-visible,
-.home-fab:focus-visible {
+.remove-secondary-day-btn:focus-visible {
     outline: 2px solid var(--border-focus);
     outline-offset: 2px;
 }
@@ -1564,13 +1556,6 @@ body.page-leaving {
     }
 
     /* Top row: theme toggle, status pill and home button share one line */
-    .home-fab {
-        position: absolute;
-        top: 0.625rem;
-        right: 0.8rem;
-        min-height: 2.75rem;
-    }
-
     .header-actions {
         position: absolute;
         top: 0.875rem;

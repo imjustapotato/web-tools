@@ -1,767 +1,51 @@
-@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap');
+@import '../src/styles/ui-kit.css';
 @import '../src/molecule/home-fab/home-fab.css';
+@import '../src/molecule/home-fab/home-fab-kit.css';
+@import '../src/molecule/theme-toggle/theme-toggle.css';
+@import '../src/molecule/companion-pill/companion-pill.css';
+@import './graph.css';
 
-/* root designs */
+/* Values this tool needs that the kit does not define */
 :root {
     --page-transition-ms: 320ms;
-    --bg-page: #020617;
-    --bg-panel: #0f172a;
-    --bg-panel-soft: rgba(15, 23, 42, 0.75);
-    --bg-control: #1e293b;
-    --bg-control-hover: #334155;
-    --bg-danger: rgba(127, 29, 29, 0.35);
-    --bg-danger-hover: rgba(127, 29, 29, 0.55);
-    --text-main: #e2e8f0;
-    --text-muted: #94a3b8;
-    --text-accent: #34d399;
-    --text-danger: #fca5a5;
-    --border-main: #334155;
-    --border-muted: #475569;
-    --shadow-strong: 0 20px 45px rgba(0, 0, 0, 0.4);
-
-    /* Animation vocabulary — shared across all phases of the GUI rework */
-    --ease-glass:   cubic-bezier(0.25, 1, 0.3, 1);     /* snappy settle */
-    --ease-water:   cubic-bezier(0.34, 1.56, 0.64, 1);  /* overshoot → fluid expand */
-    --ease-retreat: cubic-bezier(0.4, 0, 0.6, 1);       /* smooth collapse */
-    --dur-instant:  80ms;
-    --dur-fast:     180ms;
-    --dur-normal:   320ms;
-    --dur-slow:     520ms;
-    --dur-water:    600ms;
-
-    /* Glass surface tokens — local aliases so portal-parser is self-contained */
-    --glass-blur-shallow: blur(8px);
-    --glass-blur-mid:     blur(12px);
-    --glass-blur-deep:    blur(22px);
-    --glass-surface:      rgba(12, 20, 38, 0.58);
-    --glass-border:       rgba(167, 139, 250, 0.22);
-    --glass-accent:       #50d7ff;
-    --glass-shimmer: linear-gradient(
-        110deg,
-        transparent 35%,
-        rgba(255, 255, 255, 0.03) 40%,
-        rgba(255, 255, 255, 0.2) 50%,
-        rgba(255, 255, 255, 0.03) 60%,
-        transparent 65%
-    );
+    --page-gutter: var(--space-6);
+    --scrim: rgba(2, 13, 16, 0.74);
 }
 
-/* Glass panel reveal — used by preview card, side rail, tooltips */
-@keyframes glassFadeUp {
-    from { opacity: 0; transform: translateY(10px) scale(0.98); }
-    to   { opacity: 1; transform: translateY(0)    scale(1); }
-}
-
-/* Shimmer sweep — preview card, side rail, buttons on hover */
-@keyframes shimmerSweep {
-    from { transform: translateX(-120%) skewX(-12deg); }
-    to   { transform: translateX(220%)  skewX(-12deg); }
+:root[data-theme="light"] {
+    --scrim: rgba(15, 23, 42, 0.42);
 }
 
 @view-transition {
     navigation: auto;
 }
 
-/**
- * Core layout and page-level transitions.
- * Subtle entrance animation for a premium first impression.
- */
 body {
-    font-family: 'Open Sans', sans-serif;
-    margin: 0;
-    min-height: 100vh;
-    color: var(--text-main);
-    background:
-        radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.16), transparent 36%),
-        radial-gradient(circle at 88% 28%, rgba(14, 165, 233, 0.14), transparent 32%),
-        var(--bg-page);
+    font-family: var(--font-sans);
     opacity: 0;
     transform: translateY(8px);
     transition: opacity var(--page-transition-ms) ease, transform var(--page-transition-ms) ease;
 }
 
-.parser-page {
-    padding: 2rem;
-    padding-top: 6rem; /* clearance for the fixed companion status pill */
-    overflow: hidden;
-}
-
-.app-shell {
-    width: min(95vw, 1400px);
-    margin: 0 auto;
-    min-height: calc(100vh - 8rem);
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-}
-
-/* Empty state: center the dropzone cluster vertically.
-   Compound selector (same element) — attribute and .app-shell class live on the same <main>.
-   height (not min-height) is required — flex free-space distribution only works against a definite height. */
-.app-shell[data-app-state="empty"] {
-    justify-content: center;
-    height: calc(100vh - 8rem);
-}
-
-[data-app-state="empty"] .graph-wrapper {
-    display: none;
-}
-
-.empty-stage {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 1rem;
-    width: 100%;
-}
-
-.page-header {
-    text-align: center;
-}
-
-.page-title {
-    margin: 0;
-    font-size: clamp(1.85rem, 2.8vw, 2.9rem);
-    line-height: 1.1;
-    font-weight: 800;
-    letter-spacing: 0.01em;
-    color: var(--text-accent);
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.8rem;
-}
-
-.app-version-tag {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 0.62rem;
-    font-weight: 700;
-    padding: 0.2rem 0.5rem;
-    background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 4px;
-    color: var(--text-muted);
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
-    vertical-align: middle;
-    -webkit-backdrop-filter: blur(4px);
-    backdrop-filter: blur(4px);
-}
-
-.page-subtitle {
-    margin: 0.6rem 0 0;
-    color: var(--text-muted);
-    font-size: 0.98rem;
-}
-
-.file-extension {
-    display: inline-block;
-    padding: 0.16rem 0.42rem;
-    border-radius: 0.35rem;
-    background: #1e293b;
-    border: 1px solid var(--border-main);
-    color: var(--text-accent);
-    font-size: 0.88rem;
-    font-weight: 600;
-}
-
-/**
- * File ingestion interface.
- * Dashed borders and hover states signal interaction areas.
- */
-.dropzone {
-    width: min(100%, 48rem);
-    min-height: 6rem;
-    margin: 0 auto;
-    border: 2px dashed var(--border-muted);
-    border-radius: 0.9rem;
-    background: rgba(30, 41, 59, 0.36);
-    box-shadow: 0 10px 24px rgba(2, 6, 23, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    transition: border-color 180ms ease, background 180ms ease, transform 180ms ease;
-}
-
-.dropzone:hover,
-.dropzone.is-dragover {
-    border-color: var(--text-accent);
-    background: rgba(30, 41, 59, 0.72);
-    transform: translateY(-1px);
-}
-
-.dropzone-content {
-    display: flex;
-    align-items: center;
-    gap: 0.8rem;
-    pointer-events: none;
-}
-
-.dropzone-icon {
-    width: 2rem;
-    height: 2rem;
-    color: #64748b;
-}
-
-.dropzone-label {
-    color: var(--text-muted);
-    font-weight: 600;
-}
-
-/**
- * Action bar and viewport tools.
- * Organizes graph manipulation and zoom controls.
- */
-.controls {
-    width: 100%;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 0.8rem;
-    flex-wrap: wrap;
-}
-
-/* #controls only ever serves the loaded inline strip — hiding it outside "loaded" stops it
-   from ghosting through the full-view overlay's opacity fade (it's a sibling of .graph-wrapper,
-   not a child, so it isn't covered by display:none on the wrapper itself). */
-[data-app-state="empty"] #controls,
-[data-app-state="full-view"] #controls,
-[data-app-state="full-view"] .empty-stage {
-    display: none;
-}
-
-.controls-group,
-.viewport-tools {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-}
-
-.viewport-tools {
-    padding: 0.35rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.7rem;
-    background: var(--bg-panel-soft);
-}
-
-.viewport-label {
-    padding: 0 0.5rem;
-    color: var(--text-muted);
-    font-size: 0.74rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    font-weight: 800;
-}
-
-.btn,
-.icon-btn {
-    border: 1px solid var(--border-main);
-    border-radius: 0.58rem;
-    background: var(--bg-control);
-    color: var(--text-main);
-    font-family: inherit;
-    cursor: pointer;
-    transition: background 140ms ease, border-color 140ms ease, color 140ms ease, transform 140ms ease;
-}
-
-.btn {
-    padding: 0.56rem 0.9rem;
-    font-size: 0.86rem;
-    font-weight: 600;
-}
-
-.btn:hover,
-.icon-btn:hover {
-    background: var(--bg-control-hover);
-    border-color: #64748b;
-}
-
-.btn:active,
-.icon-btn:active {
-    transform: translateY(1px);
-}
-
-.btn-compact {
-    padding: 0.48rem 0.74rem;
-}
-
-.btn-danger {
-    border-color: rgba(153, 27, 27, 0.65);
-    background: var(--bg-danger);
-    color: var(--text-danger);
-}
-
-.btn-danger:hover {
-    background: var(--bg-danger-hover);
-    border-color: rgba(220, 38, 38, 0.7);
-}
-
-.btn.is-success {
-    color: var(--text-accent);
-    border-color: rgba(16, 185, 129, 0.65);
-}
-
-.icon-btn {
-    width: 2rem;
-    height: 2rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-}
-
-/**
- * Graph viewport and immersive mode.
- * Inline-to-fullscreen transition management.
- */
-.graph-wrapper {
-    flex: 1;
-    min-height: clamp(22rem, 56vh, 78vh);
-    border: 1px solid var(--border-main);
-    border-radius: 1rem;
-    background: var(--bg-panel);
-    overflow: hidden;
-    box-shadow: var(--shadow-strong);
-    cursor: grab;
-    position: relative;
-}
-
-.graph-wrapper.is-panning {
-    cursor: grabbing;
-}
-
-[data-app-state="full-view"] .graph-wrapper {
-    position: fixed;
-    inset: 0;
-    z-index: 220;
-    width: 100vw;
-    height: 100vh;
-    min-height: 100vh;
-    border: 0;
-    border-radius: 0;
-    background: #020b1d;
-}
-
-.graph-close-btn {
-    position: absolute;
-    top: 0.8rem;
-    right: 0.8rem;
-    z-index: 6; /* above the control rail so close stays clickable at top-right */
-    display: none;
-}
-
-[data-app-state="full-view"] .graph-close-btn {
-    display: inline-flex;
-}
-
-/* Loaded state: graph-wrapper becomes a glass preview card.
-   Wrapper catches the card click (opens full view); the graph inside stays non-interactive. */
-[data-app-state="loaded"] .graph-wrapper {
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    background: rgba(15, 23, 42, 0.88);
-    border: 1px solid rgba(255, 255, 255, 0.14);
-    border-radius: 14px;
-    box-shadow: 0 15px 35px rgba(0, 0, 0, 0.5);
-    cursor: pointer;
-    min-height: clamp(22rem, 56vh, 72vh);
-    display: flex;
-    flex-direction: column;
-    pointer-events: auto;
-}
-
-[data-app-state="loaded"] #graph-container {
-    flex: 1;
-    pointer-events: none;
-    overflow: hidden;
-}
-
-[data-app-state="loaded"] #graph-container svg {
-    width: 100%;
-    height: 100%;
-    display: block;
-}
-
-/* Preview card title bar */
-.preview-card-header {
-    display: none;
-}
-
-[data-app-state="loaded"] .preview-card-header {
-    display: flex;
-    align-items: center;
-    gap: 0.6rem;
-    padding: 0.45rem 0.75rem;
-    background: rgba(30, 41, 59, 0.75);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    border-radius: 14px 14px 0 0;
-    flex-shrink: 0;
-    pointer-events: auto;
-}
-
-.window-dots {
-    display: flex;
-    gap: 5px;
-    flex-shrink: 0;
-}
-
-.window-dots .dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    display: block;
-}
-
-.dot-red    { background: #ef4444; }
-.dot-yellow { background: #f59e0b; }
-.dot-green  { background: #10b981; }
-
-.preview-card-title {
-    flex: 1;
-    font-size: 0.65rem;
-    color: var(--text-muted);
-    font-family: monospace;
-    opacity: 0.85;
-    text-align: center;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.preview-expand-btn {
-    flex-shrink: 0;
-    opacity: 0.55;
-    transition: opacity var(--dur-fast) var(--ease-glass);
-}
-
-.preview-expand-btn:hover {
-    opacity: 1;
-}
-
-/* Full-view control dock — mac-dock-style floating bar at the bottom-center, surfaces
-   layout/depth/viewport/engine/config in full-view only. Hidden everywhere else, mirroring
-   how .graph-wrapper is gated by the state machine. */
-.control-dock {
-    display: none;
-}
-
-[data-app-state="full-view"] .control-dock {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    position: absolute;
-    left: 50%;
-    bottom: 1.25rem;
-    transform: translateX(-50%);
-    transform-origin: bottom right; /* collapse animation shrinks toward the corner pill */
-    z-index: 4;
-    max-width: min(96rem, 96vw);
-    padding: 0.7rem 1rem;
-    gap: 0.85rem;
-    overflow: visible; /* upward dropdowns + hover tooltips must not be clipped */
-    background: var(--glass-surface);
-    border: 1px solid var(--glass-border);
-    border-radius: var(--tool-card-radius, 28px);
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    box-shadow: 0 14px 34px rgba(2, 6, 23, 0.45);
-}
-
-/* GSAP owns the collapse/reveal motion; CSS just kills interaction on the hidden dock. */
-.control-dock.is-collapsed {
-    pointer-events: none;
-}
-
-.dock-body {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.6rem;
-    /* overflow stays visible — an overflow-x scroll box would clip the upward-opening
-       dropdowns and hover tooltips (the browser forces overflow-y to match). */
-    overflow: visible;
-}
-
-/* Two fixed rows (primary: Engine/Layout/Viewport, secondary: Depth/Config) instead of
-   relying on the browser's flex auto-wrap — that wrapped unpredictably between 2-3 rows
-   depending on the exact viewport width. nowrap makes each row's single-line width
-   deterministic; the mobile breakpoint switches to column stacking instead of wrapping. */
-.dock-row {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.85rem;
-    flex-wrap: nowrap;
-}
-
-.dock-collapse,
-.dock-pill {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    border: 1px solid var(--glass-border);
-    border-radius: 0.7rem;
-    background: rgba(15, 23, 42, 0.6);
-    color: var(--text-main);
-    cursor: pointer;
-    transition: background var(--dur-fast) var(--ease-glass);
-}
-
-.dock-collapse:hover,
-.dock-pill:hover {
-    background: rgba(30, 41, 59, 0.85);
-}
-
-/* Reveal pill — pinned to the bottom-right corner, shown only while the dock is collapsed */
-.dock-pill {
-    position: absolute;
-    right: 1.25rem;
-    bottom: 1.25rem;
-    z-index: 4;
-    width: 2.6rem;
-    height: 2.6rem;
-    border-radius: 50%;
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.45);
-}
-
-.dock-pill.is-hidden {
-    display: none;
-}
-
-/* Inside the dock, control groups read horizontally with a thin divider between them */
-.control-dock .engine-selector,
-.control-dock .layout-options,
-.control-dock .chain-depth-options,
-.control-dock .config-actions,
-.control-dock .viewport-tools {
-    flex-direction: row;
-    align-items: center;
-    flex-wrap: nowrap;
-}
-
-.control-dock .dock-row > * + * {
-    padding-left: 0.85rem;
-    border-left: 1px solid var(--glass-border);
-}
-
-.graph-container {
-    width: 100%;
-    height: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    transition: transform 75ms ease-out;
-    transform-origin: center;
-}
-
-.status-text {
-    margin: 2rem 0 0;
-    color: #64748b;
-    font-style: italic;
-}
-
-.status-message {
-    margin: 1rem;
-    font-weight: 700;
-    text-align: center;
-}
-
-.status-message--loading {
-    color: var(--text-accent);
-}
-
-.status-message--error {
-    color: #f87171;
-}
-
-.modal-open {
-    overflow: hidden;
-}
-
-.graph-deselect-btn {
-    position: absolute;
-    top: 0.8rem;
-    left: 0.8rem;
-    z-index: 4;
-    display: none;
-}
-
-[data-app-state="full-view"] .graph-deselect-btn {
-    display: inline-flex;
-}
-
-/**
- * Interactive prerequisite sidebar.
- * Glassmorphism provides context without obscuring the graph.
- */
-.summary-dock {
-    position: absolute;
-    top: 4.5rem; /* Moved down */
-    left: 0.8rem;
-    z-index: 4;
-    width: min(26rem, 40vw);
-    max-height: calc(100% - 5.5rem);
-    overflow: auto;
-    padding: 0.8rem 0.9rem;
-    border: 1px solid rgba(148, 163, 184, 0.12);
-    border-radius: 0.85rem;
-    background: rgba(15, 23, 42, 0.34);
-    -webkit-backdrop-filter: blur(12px) saturate(120%);
-    backdrop-filter: blur(12px) saturate(120%);
-    box-shadow: 0 10px 24px rgba(2, 6, 23, 0.24);
-}
-
-.summary-dock-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: flex-start;
-    gap: 0.5rem;
-    margin-bottom: 0.6rem;
-}
-
-.summary-dock-title {
-    margin: 0;
-    font-size: 0.93rem;
-    line-height: 1.32;
-    color: var(--text-main);
-}
-
-.summary-dock-subtitle {
-    margin: 1rem 0 0.5rem;
-    font-size: 0.85rem;
-    color: var(--text-accent);
-    font-weight: 600;
-}
-
-.summary-list--indirect {
-    opacity: 0.8;
-}
-
-.summary-dock.is-hidden {
-    display: none;
-}
-
-[data-app-state="loaded"] .summary-dock {
-    display: none;
-}
-
-.summary-subject {
-    margin: 0 0 0.8rem;
-    font-size: 0.86rem;
-    color: var(--text-muted);
-}
-
-.summary-list {
-    margin: 0;
-    padding-left: 1.1rem;
-    display: grid;
-    gap: 0.5rem;
-}
-
-.summary-item {
-    color: var(--text-main);
-    font-size: 0.9rem;
-    line-height: 1.35;
-}
-
-.summary-item.is-empty {
-    list-style: none;
-    margin-left: -1.1rem;
-    color: var(--text-muted);
-}
-
-.preset-loaders {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 0.75rem;
-    flex-wrap: wrap;
-}
-
-.preset-label {
-    color: var(--text-muted);
-    font-size: 0.8rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    white-space: nowrap;
-}
-
-.preset-buttons {
-    display: flex;
-    gap: 0.5rem;
-    flex-wrap: wrap;
-    align-items: center;
-}
-
-/**
- * Template selection system.
- * Emerald accents distinguish preset loading from file uploads.
- */
-.btn-preset {
-    border-color: rgba(52, 211, 153, 0.35);
-    background: rgba(52, 211, 153, 0.06);
-    color: var(--text-accent);
-    font-size: 0.82rem;
-    position: relative;
-    overflow: hidden;
-    transition: background 160ms ease, border-color 160ms ease, transform 160ms ease, box-shadow 160ms ease;
-}
-
-.btn-preset-icon {
-    display: inline-block;
-    /* "middle" centers on lowercase letters, which leaves icons low beside capitals */
-    vertical-align: -2px;
-    margin-right: 0.35rem;
-    font-size: 1em;
-}
-
-.btn-preset::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(90deg, rgba(52, 211, 153, 0.08), rgba(34, 211, 238, 0.08));
-    opacity: 0;
-    transition: opacity 160ms ease;
-}
-
-.btn-preset:hover {
-    border-color: rgba(52, 211, 153, 0.65);
-    background: rgba(52, 211, 153, 0.12);
-    transform: translateY(-1px);
-    box-shadow: 0 4px 16px rgba(52, 211, 153, 0.18);
-}
-
-.btn-preset:hover::before {
-    opacity: 1;
-}
-
-.btn-preset.is-loading {
-    opacity: 0.6;
-    cursor: wait;
-}
-
-.node-selected rect,
-.node-selected polygon,
-.node-selected circle,
-.node-selected ellipse {
-    stroke: #86efac !important;
-    stroke-width: 3px !important;
-}
-
+/* Must end at none: any leftover transform would tie the full view to the page instead of the screen. */
 body.page-ready {
     opacity: 1;
-    transform: translateY(0);
+    transform: none;
 }
 
 body.page-leaving {
     opacity: 0;
     transform: translateY(10px);
+}
+
+body.modal-open {
+    overflow: hidden;
+}
+
+/* The full view covers it, so the keyboard should skip it too */
+body.modal-open .home-fab {
+    visibility: hidden;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -772,733 +56,925 @@ body.page-leaving {
     }
 }
 
-#graph-container svg {
-    max-width: none !important;
-    transform-origin: center center;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-    display: none;
-}
-
-.no-scrollbar {
-    -ms-overflow-style: none;
-    scrollbar-width: none;
-}
-
-
-/**
- * Mobile ergonomics.
- * Reconfigures the layout for smaller touch targets and vertical stacking.
- */
-@media (max-width: 720px) {
-    .parser-page {
-        padding: 1rem;
-    }
-
-    .page-header {
-        margin-top: 3.5rem;
-    }
-
-    .app-shell {
-        width: 100%;
-        min-height: calc(100vh - 2rem);
-    }
-
-    .controls {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .controls-group,
-    .engine-selector,
-    .layout-options,
-    .chain-depth-options,
-    .config-actions,
-    .viewport-tools {
-        width: 100%;
-        justify-content: center;
-        flex-wrap: wrap;
-    }
-
-    .graph-deselect-btn {
-        top: 0.65rem;
-        left: 0.65rem;
-    }
-
-    .summary-dock {
-        top: 3rem;
-        left: 0.65rem;
-        width: min(92vw, 25rem);
-        max-height: calc(100% - 3.7rem);
-    }
-
-    /* Control dock becomes a full-width bottom sheet on narrow screens; collapse/reveal
-       (script.js setDockCollapsed) is unchanged — only the expanded-state layout differs. */
-    [data-app-state="full-view"] .control-dock {
-        left: 0;
-        right: 0;
-        bottom: 0;
-        transform: none;
-        width: 100%;
-        max-width: 100%;
-        max-height: 55vh;
-        overflow-y: auto;
-        padding: 1rem;
-        border-left: 0;
-        border-right: 0;
-        border-bottom: 0;
-        border-radius: var(--tool-card-radius, 28px) var(--tool-card-radius, 28px) 0 0;
-        box-shadow: 0 -12px 30px rgba(2, 6, 23, 0.4);
-    }
-
-    /* Even Row 1 (Engine/Layout/Viewport) needs to stack vertically at this width */
-    .control-dock .dock-row {
-        flex-direction: column;
-        align-items: stretch;
-    }
-
-    .control-dock .dock-row > * + * {
-        padding-left: 0;
-        border-left: 0;
-        padding-top: 0.6rem;
-        border-top: 1px solid var(--glass-border);
-    }
-
-    /* Matches the desktop nowrap rule's specificity (styles.css ~538-546) so groups with
-       many buttons (e.g. Layout) wrap their own buttons instead of overflowing the sheet. */
-    .control-dock .engine-selector,
-    .control-dock .layout-options,
-    .control-dock .chain-depth-options,
-    .control-dock .config-actions,
-    .control-dock .viewport-tools {
-        flex-wrap: wrap;
-    }
-
-    .graph-wrapper {
-        min-height: 58vh;
-    }
-
-    .tree-modal-panel {
-        width: 96vw;
-        max-height: 92vh;
-    }
-}
-
 .is-hidden {
     display: none !important;
 }
 
-/**
- * Custom engine SVG — mirrors Mermaid theme for visual consistency.
- */
-.custom-engine-svg {
-    display: block;
-    overflow: visible;
+/* Unlike .is-hidden, the keyboard and screen readers still reach it */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
 }
 
-.custom-engine-svg .node {
+/* Page shell */
+.parser-page {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+    padding: 5.25rem var(--page-gutter) var(--page-gutter);
+    background:
+        radial-gradient(60rem 38rem at 0% 0%, var(--backdrop-1), transparent 70%),
+        radial-gradient(56rem 36rem at 100% 0%, var(--backdrop-2), transparent 70%),
+        radial-gradient(60rem 32rem at 45% 100%, var(--backdrop-3), transparent 70%),
+        var(--surface-base);
+    color: var(--text-secondary);
+}
+
+.header-actions {
+    position: fixed;
+    top: 1.375rem;
+    right: var(--page-gutter);
+    z-index: 75;
+}
+
+.app-shell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    width: 100%;
+    max-width: 1400px;
+    margin: 0 auto;
+}
+
+[data-app-state="empty"].app-shell {
+    justify-content: center;
+    /* Balances the space the pill takes at the top, so the group sits in the middle of the window */
+    padding-bottom: 4rem;
+}
+
+/* The strip belongs to the loaded page only. It is not inside the graph card, so without this it would
+   show through while the full view fades in. */
+[data-app-state="empty"] :is(.graph-wrapper, .controls),
+[data-app-state="full-view"] :is(.empty-stage, .controls) {
+    display: none;
+}
+
+/* Upload */
+.empty-stage {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--space-4);
+    width: 100%;
+}
+
+.page-header {
+    text-align: center;
+}
+
+.page-title {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-1) var(--space-3);
+    margin: 0;
+    font-size: clamp(1.5rem, 2.6vw, 2.25rem);
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--text-primary);
+}
+
+.app-version-tag {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-full);
+    color: var(--text-tertiary);
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1rem;
+}
+
+.page-subtitle {
+    margin: var(--space-2) 0 0;
+    color: var(--text-tertiary);
+    font-size: 0.9375rem;
+    text-wrap: balance;
+}
+
+.file-extension {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    color: var(--text-primary);
+    font-size: 0.875em;
+}
+
+.dropzone {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-3);
+    width: min(100%, 48rem);
+    min-height: 8rem;
+    padding: var(--space-3) var(--space-4);
+    border: 2px dashed color-mix(in srgb, var(--text-muted) 65%, transparent);
+    border-radius: var(--radius-lg);
+    background: var(--glass-surface);
+    color: var(--text-secondary);
+    font-weight: 600;
+    cursor: pointer;
+    transition: border-color 180ms ease, background 180ms ease, min-height 320ms ease;
+}
+
+.dropzone:hover,
+.dropzone.is-dragover {
+    border-color: var(--accent-primary);
+    background: var(--surface-elevated);
+}
+
+.dropzone.is-dragover {
+    border-style: solid;
+}
+
+.dropzone-icon {
+    flex-shrink: 0;
+    width: 2rem;
+    height: 2rem;
+    color: var(--accent-primary);
+}
+
+.upload-error {
+    width: min(100%, 48rem);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px solid var(--danger-border);
+    border-radius: var(--radius-md);
+    background: linear-gradient(var(--danger-bg), var(--danger-bg)), var(--surface-card);
+    color: var(--danger);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.preset-loaders,
+.preset-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+}
+
+.preset-loaders {
+    gap: var(--space-2) var(--space-3);
+}
+
+.preset-label {
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+/* Once a graph is loaded the upload tools step back, so the preview gets the height */
+[data-app-state="loaded"] .page-subtitle {
+    display: none;
+}
+
+[data-app-state="loaded"] .dropzone {
+    min-height: 3.5rem;
+    font-size: 0.875rem;
+}
+
+[data-app-state="loaded"] .dropzone-icon {
+    width: 1.5rem;
+    height: 1.5rem;
+}
+
+/* Buttons: plain by default, one primary per view, danger for destructive actions */
+.btn,
+.icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.btn {
+    min-height: 2.25rem;
+    padding: 0 var(--space-4);
+    font-size: 0.8125rem;
+}
+
+.btn:hover,
+.icon-btn:hover {
+    border-color: var(--accent-primary);
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.btn:active,
+.icon-btn:active {
+    transform: translateY(1px);
+}
+
+.btn:disabled,
+.icon-btn:disabled,
+.icon-btn[aria-busy="true"] {
+    opacity: 0.45;
+    cursor: wait;
+}
+
+.btn-primary,
+.btn-primary:hover {
+    border-color: transparent;
+    background: linear-gradient(135deg, var(--accent-gradient-start), var(--accent-gradient-end)) border-box;
+    color: var(--text-on-accent);
+}
+
+.btn-primary:hover {
+    box-shadow: var(--shadow-glow-accent);
+    filter: brightness(1.08);
+}
+
+.btn-danger {
+    color: var(--danger);
+}
+
+.btn-danger:hover {
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+    color: var(--danger);
+}
+
+.btn.is-success {
+    border-color: var(--success-border);
+    color: var(--success);
+}
+
+.btn-compact {
+    flex-shrink: 0;
+    min-height: 2rem;
+    padding: 0 var(--space-3);
+    font-size: 0.75rem;
+}
+
+.btn-preset {
+    border-radius: var(--radius-full);
+    background: var(--glass-surface);
+}
+
+.btn-preset-icon {
+    margin-right: var(--space-2);
+    color: var(--accent-primary);
+    font-size: 1rem;
+}
+
+.icon-btn {
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1.125rem;
+}
+
+.config-import-label:has(+ input:focus-visible),
+:is(.btn, .icon-btn, .engine-btn, .dropzone, .dock-collapse, .dock-pill, .glass-select__trigger, .glass-select__native, .subject-search__input, .sync-empty-toast__close):focus-visible {
+    outline: 2px solid var(--border-focus);
+    outline-offset: 2px;
+}
+
+/* Option groups: a label and a row of choices, shared by the loaded strip and the full view dock */
+.controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    width: 100%;
+}
+
+.controls-group,
+.engine-selector,
+.layout-options,
+.layout-auto-controls,
+.chain-depth-options,
+.config-actions,
+.viewport-tools {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.controls-group,
+.chain-depth-options,
+.controls .config-actions {
+    gap: var(--space-2);
+}
+
+.viewport-label {
+    margin-right: var(--space-2);
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+}
+
+.depth-label {
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+}
+
+/* The wrapper only exists to hide its two controls together */
+.trace-depth-options {
+    display: contents;
+}
+
+.trace-depth-options .depth-label {
+    margin-left: var(--space-2);
+}
+
+.png-size-options {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.engine-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+.engine-btn:hover {
+    color: var(--text-primary);
+}
+
+.engine-btn.is-active {
+    border-color: var(--border-strong);
+    background: var(--surface-elevated);
+    color: var(--accent-primary);
+}
+
+.engine-btn--icon {
+    padding: 0;
+    font-size: 1.125rem;
+}
+
+/* Preview card. The whole card opens the full view, so the graph inside takes no clicks. */
+.graph-wrapper {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 22rem;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--graph-canvas);
+    box-shadow: var(--shadow-glass);
+    cursor: pointer;
+    transition: border-color 180ms ease;
+}
+
+[data-app-state="loaded"] .graph-wrapper:hover {
+    border-color: var(--accent-primary);
+}
+
+.preview-card-header {
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    gap: var(--space-3);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4);
+    border-bottom: 1px solid var(--border-subtle);
+    background: var(--surface-card);
+}
+
+.window-dots {
+    display: flex;
+    flex-shrink: 0;
+    gap: 6px;
+}
+
+.window-dots .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+}
+
+.dot-red    { background: #ef4444; }
+.dot-yellow { background: #f59e0b; }
+.dot-green  { background: #10b981; }
+
+.preview-card-title {
+    flex: 1;
+    overflow: hidden;
+    color: var(--text-tertiary);
+    font-size: 0.8125rem;
+    text-align: center;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.preview-expand-btn {
+    border-color: transparent;
+    background: transparent;
+}
+
+.graph-container {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    /* zoomAt() and placeGraph() count from the top-left corner */
+    transform-origin: 0 0;
+}
+
+[data-app-state="loaded"] #graph-container svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.status-text,
+.status-message {
+    margin: var(--space-4);
+    color: var(--text-tertiary);
+    text-align: center;
+}
+
+.status-message--error {
+    color: var(--danger);
+    font-weight: 600;
+}
+
+/* Full view. On a page zoomed in with a pinch it covers only the part in sight; the script sets --hidden-*. */
+[data-app-state="full-view"] .graph-wrapper {
+    position: fixed;
+    inset: var(--hidden-top, 0) var(--hidden-right, 0) var(--hidden-bottom, 0) var(--hidden-left, 0);
+    z-index: 220;
+    border: 0;
+    border-radius: 0;
+    cursor: grab;
+    touch-action: none;
+}
+
+[data-app-state="full-view"] .graph-wrapper.is-panning {
+    cursor: grabbing;
+}
+
+[data-app-state="full-view"] .graph-container {
+    pointer-events: auto;
+    transition: transform 75ms ease-out;
+}
+
+[data-app-state="full-view"] .graph-wrapper.is-panning .graph-container {
+    transition: none;
+}
+
+[data-app-state="full-view"] .preview-card-header,
+:not([data-app-state="full-view"]) > .graph-wrapper > :is(.graph-toolbar, .graph-close-btn, .info-column, .control-dock, .dock-pill) {
+    display: none;
+}
+
+/* The graph fills this view, so the theme toggle joins the close button above it */
+body.modal-open .header-actions {
+    top: calc(1.375rem + var(--hidden-top, 0px));
+    right: calc(var(--page-gutter) + 2.25rem + var(--space-3) + var(--hidden-right, 0px));
+    z-index: 230;
+}
+
+/* In full view the status pill stays above the graph */
+.companion-status-pill {
+    z-index: 1000;
+}
+
+.graph-close-btn,
+.graph-toolbar {
+    position: absolute;
+    top: 1.375rem;
+    z-index: 6;
+}
+
+.graph-close-btn {
+    right: var(--page-gutter);
+}
+
+/* Its empty part still pans the graph */
+.graph-toolbar {
+    left: var(--page-gutter);
+    display: flex;
+    gap: var(--space-3);
+    pointer-events: none;
+}
+
+.graph-toolbar > * {
+    pointer-events: auto;
+}
+
+.graph-deselect-btn {
+    display: none;
+}
+
+.graph-wrapper:has(.has-active-selection, .has-active-trace, .node-selected) .graph-deselect-btn {
+    display: inline-flex;
+}
+
+/* Subject search */
+.subject-search {
+    position: relative;
+    width: 15rem;
+}
+
+.subject-search__icon {
+    position: absolute;
+    top: 50%;
+    left: var(--space-3);
+    color: var(--text-tertiary);
+    font-size: 1.125rem;
+    transform: translateY(-50%);
+    pointer-events: none;
+}
+
+.subject-search__input {
+    width: 100%;
+    height: 2.25rem;
+    padding: 0 var(--space-3) 0 2.375rem;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    text-overflow: ellipsis;
+    transition: border-color 180ms ease;
+}
+
+.subject-search__input::placeholder {
+    color: var(--text-tertiary);
+    opacity: 1;
+}
+
+.subject-search__input:hover {
+    border-color: var(--accent-primary);
+}
+
+.subject-search__input::-webkit-search-cancel-button {
+    display: none;
+}
+
+.subject-search__list {
+    position: absolute;
+    top: calc(100% + var(--space-2));
+    left: 0;
+    width: 24rem;
+    max-height: min(22rem, 45dvh);
+    margin: 0;
+    padding: var(--space-1);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
+    list-style: none;
+}
+
+.subject-search__option,
+.subject-search__empty {
+    padding: var(--space-2) var(--space-3);
+    font-size: 0.8125rem;
+    line-height: 1.4;
+}
+
+.subject-search__option {
+    display: grid;
+    border-radius: var(--radius-sm);
     cursor: pointer;
 }
 
-.custom-engine-svg .node rect {
-    transition: filter 120ms ease;
+.subject-search__option:hover,
+.subject-search__option.is-active {
+    background: var(--surface-hover);
 }
 
-.custom-engine-svg .edge path {
-    transition: stroke 120ms ease, stroke-width 120ms ease;
-}
-
-/**
- * Declarative dimming (custom engine).
- * Opacity governed entirely by CSS classes — never GSAP — so state can't get stuck.
- * `has-active-selection` engages dimming; `--in-chain` marks lit elements.
- */
-.custom-engine-svg .node,
-.custom-engine-svg .edge {
-    transition: opacity 300ms ease;
-}
-
-.custom-engine-svg.has-active-selection .node {
-    opacity: 0.28;
-}
-
-.custom-engine-svg.has-active-selection .node.node--in-chain {
-    opacity: 1;
-}
-
-.custom-engine-svg.has-active-selection .edge {
-    opacity: 0.1;
-}
-
-.custom-engine-svg.has-active-selection .edge.edge--in-chain {
-    opacity: 1;
-}
-
-/**
- * Ambient flow along active chain edges.
- * Declarative CSS — class owns dash pattern + scroll, removing it stops motion instantly.
- * No per-frame JS, no filter on flowing edges to avoid blur re-rasterization.
- */
-@keyframes edge-flow-scroll {
-    to { stroke-dashoffset: -36; }
-}
-
-.custom-engine-svg .edge.edge--flowing path {
-    stroke-dasharray: 8 28;
-    animation: edge-flow-scroll 0.9s linear infinite;
-}
-
-/* Reduced motion: keep active edges lit but solid and static. */
-@media (prefers-reduced-motion: reduce) {
-    .custom-engine-svg .edge.edge--flowing path {
-        animation: none;
-        stroke-dasharray: none;
-    }
-}
-
-/**
- * Branch tracing — what a course unlocks.
- * Declarative class state like dimming/flow, violet palette distinguishes from selection.
- * Mutually exclusive with selection.
- */
-
-/* Smooth the trace colour fade on node boxes */
-.custom-engine-svg .node rect {
-    transition: stroke 200ms ease, stroke-width 200ms ease;
-}
-
-/* Hover preview — brighten a node's immediate edges, no dimming */
-.custom-engine-svg .edge.edge--hover-linked path {
-    stroke: #cbd5e1;
-    stroke-width: 2;
-}
-
-/* Trace dimming — same mechanism as selection, separate root class */
-.custom-engine-svg.has-active-trace .node {
-    opacity: 0.28;
-}
-
-.custom-engine-svg.has-active-trace .node.node--in-trace {
-    opacity: 1;
-}
-
-.custom-engine-svg.has-active-trace .edge {
-    opacity: 0.1;
-}
-
-.custom-engine-svg.has-active-trace .edge.edge--in-trace {
-    opacity: 1;
-}
-
-/* Trace colour + forward flow dash (scrolls source → target, reinforcing direction) */
-.custom-engine-svg .node.node--in-trace rect {
-    stroke: #a78bfa;
-    stroke-width: 2.4;
-}
-
-.custom-engine-svg .edge.edge--in-trace path {
-    stroke: #a78bfa;
-    stroke-width: 2.5;
-    stroke-dasharray: 8 28;
-    animation: edge-flow-scroll 0.9s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .custom-engine-svg .edge.edge--in-trace path {
-        animation: none;
-        stroke-dasharray: none;
-    }
-}
-
-/**
- * Subject state — companion-fed completion status (passed/active/pending/failed).
- * Stroke-only, like trace, so it composes with the opacity-driven dimming/selection layers.
- */
-.custom-engine-svg .node.node--passed rect {
-    stroke: #86efac;
-    stroke-width: 2.4;
-}
-
-.custom-engine-svg .node.node--active rect {
-    stroke: #60a5fa;
-    stroke-width: 2.4;
-}
-
-.custom-engine-svg .node.node--pending rect {
-    stroke: #fbbf24;
-    stroke-width: 2.4;
-}
-
-.custom-engine-svg .node.node--failed rect {
-    stroke: #f87171;
-    stroke-width: 2.4;
-}
-
-/**
- * Node badges — corner overlays on top of the node box.
- * Subject-state badges (top-right): colored circle + plain-SVG icon glyph, matching
- * the node--passed/active/pending/failed palette above. Year/Term badges (top-left):
- * neutral text pill, deliberately uncolored so it's never confused with subject state.
- */
-.custom-engine-svg .node-badge circle {
-    stroke: #0f172a;
-    stroke-width: 1.5;
-}
-
-.custom-engine-svg .node-badge--passed circle {
-    fill: #86efac;
-}
-
-.custom-engine-svg .node-badge--active circle {
-    fill: #60a5fa;
-}
-
-.custom-engine-svg .node-badge--pending circle {
-    fill: #fbbf24;
-}
-
-.custom-engine-svg .node-badge--failed circle {
-    fill: #f87171;
-}
-
-.custom-engine-svg .node-badge--year-term rect {
-    fill: #0f172a;
-    stroke: #475569;
-    stroke-width: 1;
-}
-
-.custom-engine-svg .node-badge--year-term text {
-    fill: #e2e8f0;
-    font-size: 9px;
+.subject-search__option strong {
+    color: var(--text-primary);
     font-weight: 600;
-    font-family: 'Open Sans', sans-serif;
 }
 
-/**
- * Year/Term grid header labels ("Year 1", "Term 1") — pan/zoom with the graph since
- * they're plain SVG text in the same coordinate space, not a fixed overlay.
- */
-.custom-engine-svg .grid-header-label {
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+/* Floating panels over the graph */
+.summary-dock,
+.subject-state-legend,
+.subject-stats-panel,
+.control-dock,
+.dock-pill,
+.key-nav-hint,
+.glass-select__list,
+.subject-search__list,
+.sync-empty-toast {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: color-mix(in srgb, var(--surface-card) 88%, transparent);
+    -webkit-backdrop-filter: var(--blur-glass);
+    backdrop-filter: var(--blur-glass);
+    box-shadow: var(--shadow-glass);
+    color: var(--text-secondary);
 }
 
-/**
- * Subject state legend + completion stats stack (bottom-left, full view only, custom
- * engine only). The legend within additionally needs a subject-state sync to have actually
- * happened — both are toggled in script.js alongside the cached state-map re-apply.
- * Legend icon shapes mirror subject-state-engine.js's badge primitives for visual consistency.
- */
-.subject-info-stack {
-    display: none;
+/* Left side: the selected subject on top, legend and totals below. One column, so they share the
+   height and never cover each other. Gaps in it still pan the graph. */
+.info-column {
     position: absolute;
-    bottom: 1.25rem;
-    left: 0.8rem;
+    top: 4.5rem;
+    bottom: var(--space-6);
+    left: var(--page-gutter);
     z-index: 4;
+    display: flex;
     flex-direction: column;
-    gap: 0.6rem;
+    align-items: flex-start;
+    gap: var(--space-3);
+    pointer-events: none;
 }
 
-[data-app-state="full-view"] .subject-info-stack:not(.is-hidden) {
+.info-column > * {
+    pointer-events: auto;
+}
+
+.summary-dock {
+    flex: 0 1 auto;
+    width: min(24rem, 40vw);
+    min-height: 0;
+    overflow: auto;
+    padding: var(--space-4);
+}
+
+.summary-dock-header {
     display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--space-2);
+    margin-bottom: var(--space-2);
+}
+
+.summary-dock-title {
+    margin: 0;
+    color: var(--text-primary);
+    font-size: 0.9375rem;
+    font-weight: 700;
+    line-height: 1.35;
+}
+
+.summary-dock-subtitle {
+    margin: var(--space-4) 0 var(--space-2);
+    color: var(--text-primary);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+
+.summary-subject {
+    margin: 0 0 var(--space-3);
+    color: var(--text-tertiary);
+    font-size: 0.875rem;
+}
+
+.summary-list {
+    display: grid;
+    gap: var(--space-2);
+    margin: 0;
+    padding-left: 1.125rem;
+    list-style: disc;
+}
+
+.summary-item {
+    font-size: 0.875rem;
+    line-height: 1.4;
+}
+
+.summary-item::marker {
+    color: var(--graph-direct);
+}
+
+.summary-list--indirect .summary-item::marker {
+    color: var(--graph-indirect);
+}
+
+.summary-item.is-empty {
+    margin-left: -1.125rem;
+    color: var(--text-tertiary);
+    list-style: none;
+}
+
+.subject-info-stack {
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    margin-top: auto;
 }
 
 .subject-state-legend,
 .subject-stats-panel {
-    display: none;
-    flex-direction: column;
-    gap: 0.45rem;
-    padding: 0.65rem 0.85rem;
-    background: var(--glass-surface);
-    border: 1px solid var(--glass-border);
-    border-radius: 16px;
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    box-shadow: 0 10px 26px rgba(2, 6, 23, 0.45);
-    font-size: 0.78rem;
-    color: var(--text-main);
+    display: grid;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    font-size: 0.8125rem;
 }
 
 .subject-stats-panel {
-    display: flex;
     min-width: 13rem;
-}
-
-.subject-state-legend:not(.is-hidden) {
-    display: flex;
-}
-
-.stats-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.75rem;
-}
-
-.stats-label {
-    color: var(--text-muted);
-    font-weight: 600;
-}
-
-.stats-value {
-    font-weight: 700;
-    font-variant-numeric: tabular-nums;
-}
-
-.stats-value.is-unsynced {
-    color: var(--text-muted);
-    font-weight: 600;
-    font-style: italic;
-    font-size: 0.72rem;
-    font-variant-numeric: normal;
 }
 
 .legend-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
+    gap: var(--space-2);
 }
 
+/* Same shapes and colors as the badges in graph.css */
 .legend-icon circle {
-    stroke: #0f172a;
+    stroke: var(--graph-canvas);
     stroke-width: 1.5;
 }
 
-.legend-icon--passed circle { fill: #86efac; }
-.legend-icon--active circle { fill: #60a5fa; }
-.legend-icon--pending circle { fill: #fbbf24; }
-.legend-icon--failed circle { fill: #f87171; }
+.legend-icon--passed circle { fill: var(--graph-passed); }
+.legend-icon--active circle { fill: var(--graph-active); }
+.legend-icon--pending circle { fill: var(--graph-pending); stroke: var(--graph-pending); }
+.legend-icon--failed circle { fill: var(--graph-failed); }
 
-.legend-icon polyline,
-.legend-icon line {
+.legend-icon :is(polyline, line) {
     fill: none;
-    stroke: #0f172a;
-    stroke-width: 1.6;
+    stroke: var(--graph-badge-ink);
+    stroke-width: 1.8;
     stroke-linecap: round;
     stroke-linejoin: round;
 }
 
 .legend-icon path {
-    fill: #0f172a;
-    stroke: none;
+    fill: var(--graph-badge-ink);
 }
 
-/**
- * Keyboard navigation hint overlay (custom engine).
- * Anchored beside the selected node when ArrowLeft/ArrowRight has multiple choices —
- * left/top are set inline by JS (anchorKeyNavHint), transform-origin flips per anchor side.
- */
-.key-nav-hint {
-    position: absolute;
-    background: var(--glass-surface);
-    border: 1px solid var(--glass-border);
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    border-radius: var(--tool-card-radius, 28px);
-    padding: 16px 20px;
-    z-index: 100;
-    min-width: 220px;
-    max-width: 320px;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-    transform-origin: center center;
-}
-
-.key-nav-hint.is-hidden { display: none; }
-
-.key-nav-hint__direction {
-    font-size: 0.7rem;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: #94a3b8;
-    margin: 0 0 10px;
-}
-
-.key-nav-hint__list {
-    list-style: none;
-    padding: 0;
-    margin: 0 0 12px;
+.stats-row {
     display: flex;
-    flex-direction: column;
-    gap: 5px;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
 }
 
-.key-nav-hint__item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: #e2e8f0;
-    font-size: 0.85rem;
-    cursor: pointer;
-    padding: 5px 7px;
-    border-radius: 6px;
-    transition: background 120ms;
+.stats-label {
+    color: var(--text-tertiary);
 }
 
-.key-nav-hint__item:hover { background: #334155; }
-
-.key-nav-hint__key {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 22px;
-    height: 22px;
-    padding: 0 4px;
-    background: #0f172a;
-    border: 1px solid #475569;
-    border-radius: 4px;
-    font-size: 0.7rem;
-    font-weight: 600;
-    color: #94a3b8;
-    flex-shrink: 0;
-}
-
-.key-nav-hint__dismiss {
-    font-size: 0.7rem;
-    color: #64748b;
-    margin: 0;
-}
-
-.key-nav-hint__dismiss kbd {
-    background: #0f172a;
-    border: 1px solid #475569;
-    border-radius: 3px;
-    padding: 1px 4px;
-    font-size: 0.65rem;
-}
-
-/* Snarky empty-curriculum heads-up for Subject State syncs (fixed top-center, below the pill) */
-.sync-empty-toast {
-    position: fixed;
-    top: 6.5rem;
-    left: 50%;
-    z-index: 1000;
-    display: flex;
-    align-items: flex-start;
-    gap: 0.75rem;
-    max-width: 360px;
-    padding: 0.85rem 1rem;
-    background: var(--glass-surface);
-    border: 1px solid var(--glass-border);
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    border-radius: var(--tool-card-radius, 20px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
-    transform: translate(-50%, -12px);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.sync-empty-toast.is-hidden { display: none; }
-
-.sync-empty-toast.is-visible {
-    opacity: 1;
-    transform: translate(-50%, 0);
-    pointer-events: auto;
-}
-
-.sync-empty-toast__icon {
-    flex-shrink: 0;
-    font-size: 1.4rem;
-    color: #fbbf24;
-    margin-top: 0.1rem;
-}
-
-.sync-empty-toast__text {
-    display: flex;
-    flex-direction: column;
-    gap: 0.25rem;
-}
-
-.sync-empty-toast__title {
-    font-size: 0.85rem;
-    color: #e2e8f0;
-}
-
-.sync-empty-toast__subtitle {
-    font-size: 0.75rem;
-    line-height: 1.45;
-    color: #94a3b8;
-}
-
-.sync-empty-toast__close {
-    flex-shrink: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.5rem;
-    height: 1.5rem;
-    margin-left: auto;
-    background: transparent;
-    border: none;
-    border-radius: 50%;
-    color: #64748b;
-    cursor: pointer;
-    transition: background 120ms, color 120ms;
-}
-
-.sync-empty-toast__close:hover {
-    background: rgba(255, 255, 255, 0.08);
-    color: #e2e8f0;
-}
-
-/**
- * Engine selector — segmented control for Mermaid (legacy) vs Dagre/D3 (custom).
- * Matches controls bar visual language.
- */
-.engine-selector {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.35rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.7rem;
-    background: var(--bg-panel-soft);
-}
-
-.engine-btn {
-    font-family: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0.38rem 0.7rem;
-    border: 1px solid transparent;
-    border-radius: 0.45rem;
-    background: transparent;
-    color: var(--text-muted);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    transition: background 140ms ease, color 140ms ease, border-color 140ms ease;
-}
-
-.engine-btn:hover:not(:disabled) {
-    background: var(--bg-control);
-    color: var(--text-main);
-}
-
-.engine-btn.is-active {
-    background: var(--bg-control);
-    border-color: var(--border-main);
-    color: var(--text-main);
-}
-
-.engine-btn:disabled {
-    cursor: not-allowed;
-    opacity: 0.5;
-}
-
-.engine-btn-soon {
-    font-size: 0.64rem;
+.stats-value {
+    color: var(--text-primary);
     font-weight: 700;
-    padding: 0.1rem 0.34rem;
-    background: rgba(99, 102, 241, 0.15);
-    border: 1px solid rgba(99, 102, 241, 0.3);
-    border-radius: 0.3rem;
-    color: #a5b4fc;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
+    font-variant-numeric: tabular-nums;
 }
 
-/* Layout options pill — mirrors engine-selector structure and sizing */
-.layout-options {
+.stats-value.is-unsynced {
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
+    font-weight: 400;
+}
+
+/* Control dock */
+.control-dock {
+    position: absolute;
+    bottom: var(--space-6);
+    left: 50%;
+    z-index: 5;
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.35rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.7rem;
-    background: var(--bg-panel-soft);
+    gap: var(--space-4);
+    /* left: 50% alone would leave it only half the window to grow into */
+    width: max-content;
+    max-width: calc(100% - var(--page-gutter) * 2);
+    padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4);
+    transform: translateX(-50%);
+    /* The collapse animation shrinks it toward the button in the corner */
+    transform-origin: bottom right;
 }
 
-.layout-spacing-select {
-    font-family: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0.38rem 0.5rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.45rem;
-    background: var(--bg-control);
-    color: var(--text-main);
-    cursor: pointer;
-    outline: none;
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 1.4rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2394a3b8'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.4rem center;
+/* Hidden only after the collapse animation; until then the clicks already pass through */
+.control-dock.is-collapsed {
+    visibility: hidden;
+    pointer-events: none;
+    transition: visibility 0s 320ms;
 }
 
-.layout-spacing-select:focus {
-    border-color: #60a5fa;
+/* The dropdown lists open upward out of the dock, so nothing in here may clip or scroll */
+.dock-body {
+    display: grid;
+    gap: var(--space-1);
 }
 
-/* Auto-layout sub-controls (LR/TB + spacing) — hidden as a unit in Custom mode */
-.layout-auto-controls {
+.dock-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-4);
+}
+
+.dock-row > * + * {
+    padding-left: var(--space-4);
+    border-left: 1px solid var(--border-subtle);
+}
+
+.control-dock .icon-btn {
+    border-color: transparent;
+    background: transparent;
+}
+
+.control-dock .icon-btn:hover {
+    background: var(--surface-hover);
+}
+
+.dock-collapse,
+.dock-pill {
     display: inline-flex;
     align-items: center;
-    gap: 0.3rem;
-}
-
-.layout-auto-controls.is-hidden {
-    display: none;
-}
-
-/* Custom layout mode — nodes are draggable */
-.custom-engine-svg.is-custom-layout .node {
-    cursor: grab;
-}
-
-.custom-engine-svg.is-custom-layout .node:active {
-    cursor: grabbing;
-}
-
-/* Chain depth pill — same visual language as layout-options */
-.chain-depth-options {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-    padding: 0.35rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.7rem;
-    background: var(--bg-panel-soft);
-}
-
-.depth-label {
-    font-size: 0.72rem;
-    font-weight: 600;
-    color: var(--text-muted);
-    padding: 0 0.1rem;
-}
-
-.depth-select {
-    font-family: inherit;
-    font-size: 0.78rem;
-    font-weight: 600;
-    padding: 0.38rem 0.5rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.45rem;
-    background: var(--bg-control);
-    color: var(--text-main);
+    justify-content: center;
+    width: 2.25rem;
+    height: 2.25rem;
+    font-size: 1.25rem;
     cursor: pointer;
-    outline: none;
-    appearance: none;
-    -webkit-appearance: none;
-    padding-right: 1.4rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2394a3b8'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 0.4rem center;
+    transition: background 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 
-.depth-select:focus {
-    border-color: #a78bfa; /* violet to match the trace color */
+.dock-collapse {
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary);
 }
 
-/* Custom glass dropdown — replaces the native <select> inside the dock. The native select
-   stays in the DOM (hidden) as the value source/a11y fallback; this is the visible control.
-   Opens upward because the dock lives at the bottom of the viewport. */
+.dock-collapse:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
+}
+
+.dock-pill {
+    position: absolute;
+    right: var(--page-gutter);
+    bottom: var(--space-6);
+    z-index: 4;
+    width: 2.75rem;
+    height: 2.75rem;
+    border-radius: 50%;
+}
+
+.dock-pill:hover {
+    border-color: var(--accent-primary);
+}
+
+/* Narrower than this, the open dock reaches the left column, so the column ends above it */
+@media (max-width: 1500px) {
+    .graph-wrapper:has(> .control-dock:not(.is-collapsed)) .info-column {
+        bottom: 8.5rem;
+    }
+}
+
+/* The two rows no longer fit, so the groups wrap freely and wider gaps replace the dividers */
+@media (max-width: 1100px) {
+    .dock-body {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: var(--space-1) var(--space-6);
+        max-width: 50rem;
+    }
+
+    .dock-row {
+        display: contents;
+    }
+
+    .dock-row > * + * {
+        padding-left: 0;
+        border-left: 0;
+    }
+}
+
+/* Here the groups take a third row, and the status pill leaves less room at the top */
+@media (max-width: 900px) {
+    .subject-search {
+        width: 9.25rem;
+    }
+
+    .graph-wrapper:has(> .control-dock:not(.is-collapsed)) .info-column {
+        bottom: 11rem;
+    }
+}
+
+/* Dropdowns. The native select stays as the value source, and phones use it directly. */
 .glass-select {
     position: relative;
     display: inline-flex;
@@ -1508,422 +984,483 @@ body.page-leaving {
     display: none;
 }
 
-.glass-select__trigger {
-    font-family: inherit;
-    font-size: 0.78rem;
+.glass-select__trigger,
+.glass-select__native {
+    min-height: 2.25rem;
+    padding: 0 var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    font-size: 0.8125rem;
     font-weight: 600;
+    cursor: pointer;
+}
+
+.glass-select__trigger {
     display: inline-flex;
     align-items: center;
-    gap: 0.45rem;
-    padding: 0.38rem 0.6rem;
-    border: 1px solid var(--border-main);
-    border-radius: 0.45rem;
-    background: var(--bg-control);
-    color: var(--text-main);
-    cursor: pointer;
+    gap: var(--space-2);
     white-space: nowrap;
-    transition: border-color var(--dur-fast) var(--ease-glass);
+    transition: border-color 180ms ease;
+}
+
+.glass-select__trigger:hover,
+.glass-select__trigger[aria-expanded="true"] {
+    border-color: var(--accent-primary);
 }
 
 .glass-select__trigger::after {
-    content: "";
-    width: 10px;
-    height: 6px;
-    flex: none;
-    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%2394a3b8'/%3E%3C/svg%3E") no-repeat center;
-    transition: transform var(--dur-fast) var(--ease-glass);
-}
-
-.glass-select__trigger[aria-expanded="true"] {
-    border-color: #a78bfa;
+    content: '';
+    width: 0.375rem;
+    height: 0.375rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    transform: translateY(-25%) rotate(45deg);
+    transition: transform 180ms ease;
 }
 
 .glass-select__trigger[aria-expanded="true"]::after {
-    transform: rotate(180deg);
+    transform: translateY(25%) rotate(225deg);
 }
 
 .glass-select__list {
     position: absolute;
+    bottom: calc(100% + var(--space-2));
     left: 0;
-    bottom: calc(100% + 0.4rem);
+    z-index: 10;
     min-width: 100%;
     margin: 0;
-    padding: 0.3rem;
+    padding: var(--space-1);
+    border-radius: var(--radius-md);
+    background: var(--surface-card);
     list-style: none;
     transform-origin: bottom center;
-    background: var(--glass-surface);
-    border: 1px solid var(--glass-border);
-    border-radius: 0.7rem;
-    -webkit-backdrop-filter: var(--glass-blur-mid);
-    backdrop-filter: var(--glass-blur-mid);
-    box-shadow: 0 -10px 28px rgba(2, 6, 23, 0.5);
-    z-index: 10;
-}
-
-.glass-select__list.is-hidden {
-    display: none;
 }
 
 .glass-select__option {
-    font-size: 0.78rem;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
     font-weight: 600;
-    padding: 0.4rem 0.7rem;
-    border-radius: 0.4rem;
-    color: var(--text-main);
-    cursor: pointer;
     white-space: nowrap;
+    cursor: pointer;
 }
 
 .glass-select__option:hover,
 .glass-select__option.is-active {
-    background: rgba(167, 139, 250, 0.18);
+    background: var(--surface-hover);
 }
 
 .glass-select__option[aria-selected="true"] {
-    color: var(--text-accent);
+    color: var(--accent-primary);
 }
 
-/* Generic hover tooltip for icon-only buttons — shares the credit-tooltip glass treatment */
-.ui-tooltip {
+/* Tooltips */
+.ui-tooltip,
+.credit-tooltip {
     position: absolute;
     z-index: 500;
-    padding: 0.4rem 0.7rem;
-    background: rgba(15, 23, 42, 0.9);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--border-main);
-    border-radius: 0.6rem;
-    color: var(--text-accent);
-    font-size: 0.74rem;
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-card);
+    box-shadow: var(--shadow-glass);
+    color: var(--text-primary);
+    font-size: 0.75rem;
     font-weight: 600;
+    white-space: nowrap;
     pointer-events: none;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
     opacity: 0;
     visibility: hidden;
     transform: translateY(4px) translateX(-50%);
     transition: opacity 160ms ease, transform 160ms ease, visibility 160ms;
-    white-space: nowrap;
 }
 
-.ui-tooltip.visible {
-    opacity: 1;
-    visibility: visible;
-    transform: translateY(0) translateX(-50%);
-}
-
-.ui-tooltip.is-error {
-    color: #f87171;
-    border-color: rgba(248, 113, 113, 0.45);
-    white-space: normal;
-    max-width: 220px;
-    text-align: center;
-}
-
-/* Config export / import pair */
-.config-actions {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-}
-
-.config-import-label {
-    cursor: pointer;
-}
-
-/**
- * Credit Tooltip
- * Subtle floating label to acknowledge curriculum data contributors.
- */
-.credit-tooltip {
-    position: absolute;
-    z-index: 500;
-    padding: 0.5rem 0.8rem;
-    background: rgba(15, 23, 42, 0.9);
-    backdrop-filter: blur(8px);
-    border: 1px solid var(--border-main);
-    border-radius: 0.6rem;
-    color: var(--text-accent);
-    font-size: 0.78rem;
-    font-weight: 600;
-    pointer-events: none;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-    opacity: 0;
-    visibility: hidden;
-    transform: translateY(4px) translateX(-50%);
-    transition: opacity 200ms ease, transform 200ms ease, visibility 200ms;
-    white-space: nowrap;
-}
-
+.ui-tooltip.visible,
 .credit-tooltip.visible {
     opacity: 1;
     visibility: visible;
     transform: translateY(0) translateX(-50%);
 }
 
-/**
- * Companion Status Pill (Dynamic Island style)
- * Ambient indicator for the Companion extension's connection health, adapted from
- * schedule-visualizer's companion.css. Internal part classes are prefixed companion-pill-*
- * (not the bare status-dot/status-text/etc. names) since this file already has unrelated
- * .status-text/.status-message rules for the graph placeholder/error states.
- */
-.companion-status-pill {
-    position: fixed;
-    top: 2.60rem;
-    left: 50%;
-    transform: translate3d(-50%, 0, 0);
-    /* Must outrank [data-app-state="full-view"] .graph-wrapper's z-index:220 — that's a
-       fixed, viewport-covering sibling in full view, not an ancestor, so this has to clear it directly. */
-    z-index: 1000;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.05);
-    backdrop-filter: blur(8px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
-    white-space: nowrap;
-    min-height: 2.75rem;
-    padding: 0.4rem 1.15rem;
-    border-radius: 999px;
-    background: rgba(15, 23, 42, 0.85);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    text-decoration: none;
-    color: inherit;
+.ui-tooltip.is-error {
+    width: max-content;
     max-width: 15rem;
-
-    transition: max-width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-        padding 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-        background 0.4s ease,
-        border-color 0.4s ease,
-        box-shadow 0.4s ease,
-        transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    border-color: var(--danger-border);
+    color: var(--danger);
+    text-align: center;
+    white-space: normal;
 }
 
-.companion-status-pill.expanded {
-    max-width: 40rem;
-    padding: 0 1.5rem;
-    background: rgba(30, 41, 59, 0.95);
+/* Arrow-key choices. The script places it beside the selected node and flips its transform-origin. */
+.key-nav-hint {
+    position: absolute;
+    z-index: 100;
+    min-width: 14rem;
+    max-width: 20rem;
+    padding: var(--space-4);
+    background: var(--surface-card);
 }
 
-.companion-status-pill.clickable:hover {
-    transform: translate3d(-50%, 0, 0) scale(1.02);
-    filter: brightness(1.1);
+.key-nav-hint__direction,
+.key-nav-hint__dismiss {
+    margin: 0;
+    color: var(--text-tertiary);
+    font-size: 0.75rem;
 }
 
-.companion-status-pill .companion-pill-content {
+.key-nav-hint__list {
+    display: grid;
+    gap: var(--space-1);
+    margin: var(--space-2) 0;
+    padding: 0;
+    list-style: none;
+}
+
+.key-nav-hint__item {
     display: flex;
     align-items: center;
-    height: 100%;
-    position: relative;
-    z-index: 2;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-sm);
+    font-size: 0.8125rem;
+    cursor: pointer;
+    transition: background 180ms ease;
 }
 
-.companion-pill-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: #94a3b8;
-    position: relative;
+.key-nav-hint__item:hover {
+    background: var(--surface-hover);
+}
+
+.key-nav-hint__key,
+.key-nav-hint__dismiss kbd {
     flex-shrink: 0;
+    min-width: 1.375rem;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    color: var(--text-secondary);
+    font: 600 0.6875rem/1.25rem var(--font-sans);
+    text-align: center;
 }
 
-.companion-status-pill .companion-pill-text {
+/* Shown under the pill when statuses arrive but no curriculum is loaded */
+.sync-empty-toast {
+    position: fixed;
+    top: 4.75rem;
+    left: 50%;
+    z-index: 1000;
     display: flex;
-    flex-direction: column;
-    justify-content: center;
+    align-items: flex-start;
+    gap: var(--space-3);
+    width: min(23rem, 100vw - 1.6rem);
+    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+    pointer-events: none;
     opacity: 0;
-    max-width: 0;
-    max-height: 0;
-    margin-left: 0;
-    overflow: hidden;
-    transform: scale(0.95);
-    transition: opacity 0.3s ease,
-        max-width 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-        max-height 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-        margin-left 0.5s cubic-bezier(0.34, 1.56, 0.64, 1),
-        transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transform: translate(-50%, -12px);
+    transition: opacity 200ms ease, transform 200ms ease;
 }
 
-.companion-status-pill.expanded .companion-pill-text {
+.sync-empty-toast.is-visible {
+    pointer-events: auto;
     opacity: 1;
-    max-width: 30rem;
-    max-height: 3.5rem;
-    margin-left: 0.75rem;
-    transform: scale(1);
-    padding: 0;
+    transform: translate(-50%, 0);
+}
+
+.sync-empty-toast__icon {
+    flex-shrink: 0;
+    color: var(--warning);
+    font-size: 1.5rem;
+}
+
+.sync-empty-toast__text {
+    display: grid;
+    gap: var(--space-1);
+}
+
+.sync-empty-toast__title {
+    color: var(--text-primary);
+    font-size: 0.875rem;
+}
+
+.sync-empty-toast__subtitle {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+}
+
+.sync-empty-toast__close {
+    flex-shrink: 0;
+    display: inline-flex;
+    align-items: center;
     justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-left: auto;
+    border-radius: var(--radius-sm);
+    color: var(--text-tertiary);
+    cursor: pointer;
 }
 
-.companion-pill-title {
-    font-size: 0.75rem;
-    font-weight: 800;
-    line-height: 1.2;
-    text-transform: uppercase;
-    letter-spacing: 0.02em;
+.sync-empty-toast__close:hover {
+    background: var(--surface-hover);
+    color: var(--text-primary);
 }
 
-.companion-pill-subtitle {
-    font-size: 0.65rem;
-    color: #cbd5e1;
-    line-height: 1.3;
-    margin-top: 0.1rem;
-    display: block;
-}
-
-/* Connection pending state with a neutral breathing animation */
-.companion-status-pill.status-checking {
-    background: rgba(15, 23, 42, 0.95);
-    border-color: rgba(148, 163, 184, 0.3);
-    animation: companion-pill-breathe-slate 2.5s ease-in-out infinite;
-}
-
-.status-checking .companion-pill-title {
-    background: linear-gradient(90deg, #94a3b8, #f8fafc, #94a3b8);
-    background-size: 200% auto;
-    color: transparent;
-    -webkit-background-clip: text;
-    background-clip: text;
-    animation: companion-pill-text-shine 2.5s linear infinite;
-}
-
-.status-checking .companion-pill-icon {
-    display: inline-block;
-    font-size: 1.1rem;
-    color: #94a3b8;
-    animation: companion-pill-spin 2s linear infinite;
-}
-
-.status-checking .companion-pill-dot {
-    display: none;
-}
-
-/* Ready state indicating the extension is linked and waiting for data */
-.companion-status-pill.status-primed {
-    background: rgba(15, 23, 42, 0.95);
-    border-color: rgba(251, 191, 36, 0.4);
-    animation: companion-pill-breathe-amber 3s ease-in-out infinite;
-}
-
-.status-primed .companion-pill-dot {
-    background: #fbbf24;
-    box-shadow: 0 0 8px rgba(251, 191, 36, 0.6);
-}
-
-.status-primed .companion-pill-dot::after {
-    content: '';
-    position: absolute;
-    inset: -4px;
-    border-radius: 50%;
-    background: inherit;
-    opacity: 0.4;
-    animation: companion-pill-pulse-dot 2.5s ease-out infinite;
-}
-
-.status-primed .companion-pill-title {
-    background: linear-gradient(90deg, #fbbf24, #fef08a, #fbbf24);
-    background-size: 200% auto;
-    color: transparent;
-    -webkit-background-clip: text;
-    background-clip: text;
-    animation: companion-pill-text-shine 3s linear infinite;
-}
-
-.status-primed .companion-pill-icon {
-    display: none;
-}
-
-/* Error state for missing extension with clear call to action */
-.companion-status-pill.status-not-installed {
-    background: rgba(15, 23, 42, 0.95);
-    border-color: rgba(239, 68, 68, 0.4);
-    animation: companion-pill-breathe-red 2.5s ease-in-out infinite;
-}
-
-.status-not-installed .companion-pill-dot {
-    background: #ef4444;
-    box-shadow: 0 0 8px rgba(239, 68, 68, 0.6);
-}
-
-.status-not-installed .companion-pill-icon {
-    display: none;
-}
-
-.status-not-installed .companion-pill-title {
-    color: #fca5a5;
-}
-
-@keyframes companion-pill-spin {
-    from { transform: rotate(0deg); }
-    to { transform: rotate(360deg); }
-}
-
-@keyframes companion-pill-text-shine {
-    to { background-position: 200% center; }
-}
-
-@keyframes companion-pill-pulse-dot {
-    0% { transform: scale(1); opacity: 0.6; }
-    100% { transform: scale(2.5); opacity: 0; }
-}
-
-@keyframes companion-pill-breathe-amber {
-    0%, 100% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.2), inset 0 0 10px rgba(251, 191, 36, 0.05); }
-    50% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(251, 191, 36, 0.5), inset 0 0 20px rgba(251, 191, 36, 0.2); }
-}
-
-@keyframes companion-pill-breathe-slate {
-    0%, 100% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(148, 163, 184, 0.1), inset 0 0 10px rgba(148, 163, 184, 0.05); }
-    50% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(148, 163, 184, 0.3), inset 0 0 20px rgba(148, 163, 184, 0.15); }
-}
-
-@keyframes companion-pill-breathe-red {
-    0%, 100% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(239, 68, 68, 0.2), inset 0 0 10px rgba(239, 68, 68, 0.05); }
-    50% { box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(239, 68, 68, 0.6), inset 0 0 20px rgba(239, 68, 68, 0.2); }
-}
-
-/* Mobile: keep the pill compact and fixed regardless of app-shell layout shifts */
+/* Phones */
 @media (max-width: 768px) {
+    :root {
+        --page-gutter: 0.8rem;
+    }
+
+    .parser-page {
+        padding-top: 4.25rem;
+        padding-bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    }
+
+    /* Top row: theme toggle, status pill and home button share one line */
+    .header-actions {
+        position: absolute;
+        top: 0.875rem;
+        right: auto;
+        left: var(--page-gutter);
+    }
+
+    /* There is no room for it above the graph here, so the full view covers it */
     .companion-status-pill {
-        position: fixed !important;
-        top: 0.75rem !important;
-        left: 50% !important;
-        transform: translateX(-50%) !important;
-        z-index: 1000 !important;
-        max-width: 92vw !important;
-        width: auto !important;
-        min-height: 2.5rem !important;
-        height: auto !important;
-        margin: 0 !important;
-        border-radius: 999px !important;
-        padding: 0.35rem 1.1rem !important;
-        justify-content: center;
-        background: rgba(15, 23, 42, 0.92) !important;
-        backdrop-filter: blur(8px) !important;
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.6) !important;
+        z-index: 75;
     }
 
-    .companion-status-pill .companion-pill-text {
-        opacity: 1 !important;
-        max-width: 100% !important;
-        max-height: none !important;
-        margin-left: 0.75rem !important;
-        transform: none !important;
-        padding: 0 !important;
-        display: flex !important;
-        flex-direction: column !important;
-        justify-content: center !important;
+    .dropzone {
+        min-height: 7rem;
+        text-align: left;
     }
 
-    .companion-status-pill .companion-pill-title {
-        font-size: 0.7rem !important;
+    /* Touch sizes */
+    .btn,
+    .engine-btn {
+        min-height: 2.75rem;
     }
 
-    .companion-status-pill .companion-pill-subtitle {
-        font-size: 0.6rem !important;
+    .icon-btn,
+    .dock-pill,
+    .sync-empty-toast__close {
+        width: 2.75rem;
+        height: 2.75rem;
     }
 
-    .companion-status-pill.clickable:hover {
-        transform: translateX(-50%) !important;
-        filter: brightness(1.2);
+    .controls {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .controls-group {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+    }
+
+    .controls-group .btn-primary {
+        grid-column: 1 / -1;
+    }
+
+    .viewport-label {
+        flex: 0 0 5rem;
+        margin: 0;
+    }
+
+    .engine-selector .engine-btn,
+    .layout-options .engine-btn,
+    .viewport-tools .icon-btn {
+        flex: 1;
+    }
+
+    /* Touch has no hover tooltip, so these icons show their name */
+    .config-actions .icon-btn {
+        flex: 1;
+        flex-direction: column;
+        height: 3.25rem;
+    }
+
+    .config-actions .icon-btn::after {
+        content: attr(aria-label);
+        font-size: 0.6875rem;
+    }
+
+    .preview-card-title {
+        white-space: normal;
+        text-wrap: balance;
+    }
+
+    .graph-wrapper {
+        flex: none;
+        height: 60dvh;
+        min-height: 20rem;
+    }
+
+    [data-app-state="full-view"] .graph-wrapper {
+        height: auto;
+    }
+
+    body.modal-open .companion-status-pill {
+        visibility: hidden;
+    }
+
+    body.modal-open .header-actions {
+        position: fixed;
+        top: calc(0.875rem + var(--hidden-top, 0px));
+        right: calc(var(--page-gutter) + 2.75rem + var(--space-3) + var(--hidden-right, 0px));
+        left: auto;
+    }
+
+    .graph-close-btn,
+    .graph-toolbar {
+        top: 0.625rem;
+    }
+
+    /* Ends before the theme toggle and the close button */
+    .graph-toolbar {
+        right: calc(var(--page-gutter) + 8.75rem);
+        gap: var(--space-2);
+    }
+
+    .subject-search {
+        flex: 1;
+        min-width: 0;
+        width: auto;
+    }
+
+    /* Room to type */
+    .graph-toolbar:has(.subject-search__input:focus) > .graph-deselect-btn {
+        display: none;
+    }
+
+    /* iOS zooms the page into fields with text smaller than 16px */
+    .subject-search__input {
+        height: 2.75rem;
+        font-size: 1rem;
+    }
+
+    .subject-search__list {
+        width: calc(100vw - var(--hidden-left, 0px) - var(--hidden-right, 0px) - var(--page-gutter) * 2);
+        max-height: calc((100dvh - var(--hidden-top, 0px) - var(--hidden-bottom, 0px)) * 0.4);
+    }
+
+    .subject-search__option {
+        min-height: 2.75rem;
+        align-content: center;
+    }
+
+    /* Panels sit at the bottom, beside the button that opens the dock, so the tapped subject stays in sight */
+    .info-column,
+    .graph-wrapper:has(> .control-dock:not(.is-collapsed)) .info-column {
+        top: 4rem;
+        right: calc(var(--page-gutter) + 2.75rem + var(--space-3));
+        bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+        justify-content: flex-end;
+    }
+
+    .summary-dock {
+        width: 100%;
+        max-height: 40dvh;
+    }
+
+    .subject-info-stack {
+        margin-top: 0;
+    }
+
+    /* One thing at a time: the open subject hides the totals */
+    .summary-dock:not(.is-hidden) ~ .subject-info-stack {
+        display: none;
+    }
+
+    .dock-pill {
+        bottom: calc(var(--space-4) + env(safe-area-inset-bottom));
+    }
+
+    /* The dock becomes a bottom sheet with its close handle on top */
+    .control-dock {
+        right: 0;
+        bottom: 0;
+        left: 0;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0;
+        width: auto;
+        max-width: none;
+        max-height: 70%;
+        overflow-y: auto;
+        padding: 0 var(--page-gutter) calc(var(--space-4) + env(safe-area-inset-bottom));
+        border-width: 1px 0 0;
+        border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+        transform: none;
+    }
+
+    .dock-collapse {
+        order: -1;
+        flex-shrink: 0;
+        width: 100%;
+        height: 2.75rem;
+    }
+
+    .dock-body {
+        flex-direction: column;
+        flex-wrap: nowrap;
+        gap: var(--space-2);
+        max-width: none;
+    }
+
+    .layout-options {
+        flex-wrap: wrap;
+    }
+
+    .layout-auto-controls {
+        flex: 0 0 calc(100% - 5rem - var(--space-1));
+        margin-left: auto;
+    }
+
+    .chain-depth-options {
+        display: grid;
+        grid-template-columns: 5rem auto 1fr;
+        gap: var(--space-2) var(--space-1);
+    }
+
+    .chain-depth-options .viewport-label {
+        grid-row: span 2;
+    }
+
+    .trace-depth-options .depth-label {
+        margin-left: 0;
+    }
+
+    .png-size-options .depth-label {
+        flex: 0 0 5rem;
+    }
+
+    .glass-select {
+        flex: 1;
+    }
+
+    .layout-auto-controls .glass-select {
+        flex: 1.6;
+    }
+
+    .glass-select__trigger,
+    .glass-select__list {
+        display: none;
+    }
+
+    /* iOS zooms the page into fields with text smaller than 16px */
+    .glass-select__native {
+        display: block;
+        width: 100%;
+        min-height: 2.75rem;
+        font-size: 1rem;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :is(.btn, .icon-btn, .engine-btn, .dropzone, .graph-container, .glass-select__trigger, .ui-tooltip, .credit-tooltip, .sync-empty-toast) {
+        transition: none !important;
     }
 }

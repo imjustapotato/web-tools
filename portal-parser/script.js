@@ -8,7 +8,7 @@
 
 /* Application orchestrator */
 import gsap from 'gsap';
-import { toBlob } from 'html-to-image';
+import { getFontEmbedCSS, toBlob } from 'html-to-image';
 import '@iconify/iconify';
 import { clearAllNodeHighlights, animateNodeSelection } from './nodeanimation.js';
 import { PRESET_CURRICULA, CURRICULA_CREDITS } from './presets.js';
@@ -26,6 +26,8 @@ import {
     getCourseDisplayLabel,
     getGraphNodes,
     getGraphEdges,
+    getEdgePath,
+    countGraphElements,
     buildAdjacencyGraph,
     buildAdjacencyGraphFromMermaidCode,
     collectPrerequisiteChain,
@@ -45,11 +47,20 @@ import { renderDagreLayout } from './src/custom/d3-renderer.js';
 import { animateCustomNodeSelection, clearCustomAnimations, stripInlineVisuals } from './src/custom/animation-controller.js';
 import { applyTrace, clearTrace, applyHoverPreview, clearHoverPreview } from './src/custom/trace-engine.js';
 import { clearDimming } from './src/custom/dimming-engine.js';
-import { applySubjectState } from './src/custom/subject-state-engine.js';
+import { applySubjectState, SUBJECT_STATES } from './src/custom/subject-state-engine.js';
 import { applyYearTermBadges, clearYearTermBadges } from './src/custom/year-term-badge.js';
 import { buildObstacleAwarePath } from './src/custom/path-utils.js';
 
 initializeMermaid();
+
+/* A full or blocked storage must not stop the action that was being saved */
+function savePreference(storageKey, value) {
+    try {
+        localStorage.setItem(storageKey, value);
+    } catch (error) {
+        console.warn('Preference could not be saved; it applies for this visit only.', error);
+    }
+}
 
 /* Orchestration State */
 let mermaidRawCode = '';
@@ -68,6 +79,8 @@ let longPressStartX = 0;
 let longPressStartY = 0;
 const LONG_PRESS_MS = 500;
 const LONG_PRESS_MOVE_THRESHOLD_PX = 10; // cancel long-press only if finger drifts past this
+const phoneLayout = window.matchMedia('(max-width: 768px)'); // same width as in styles.css
+const DRAG_THRESHOLD_PX = 4; // mouse movement below this still counts as a click
 
 /* 3. Engine State */
 const ENGINE_STORAGE_KEY = 'portal_parser_active_engine';
@@ -93,10 +106,10 @@ let layoutMode = localStorage.getItem(LAYOUT_MODE_STORAGE_KEY) || 'default'; // 
 // Positions from the most recent dagre run — the baseline a custom snapshot freezes against
 let lastDagreBaseline = new Map();
 
-// Live drag state (desktop mouse only — touch drag would collide with single-finger pan)
+// Live drag state. A mouse drags at once; a finger has to hold first, because a plain swipe pans the graph
 let draggingNode = null;
 let didDragNode = false; // swallows the synthesized click after a drag (mirrors didPan)
-let dragStart = null;    // { mouseX, mouseY, nodeX, nodeY }
+let dragStart = null;    // { pointerX, pointerY, nodeX, nodeY }
 
 const POSITION_DEVIATION_EPSILON = 0.5; // px; below this a stored pos counts as "unmoved"
 
@@ -123,7 +136,7 @@ function loadNodePositions() {
 }
 
 function saveNodePositions(positions) {
-    localStorage.setItem(getPositionsStorageKey(), JSON.stringify(positions));
+    savePreference(getPositionsStorageKey(), JSON.stringify(positions));
 }
 
 function clearNodePositions() {
@@ -153,16 +166,10 @@ async function dispatchToActiveEngine(mermaidCode, options) {
 
 function switchEngine(engineName) {
     if (activeEngine === engineName) return;
-
-    if (activeSelectionTimeline) {
-        activeSelectionTimeline.kill();
-        activeSelectionTimeline = null;
-    }
-    if (tracedNodeId) exitTrace();
-    selectedNodeId = null;
+    clearActiveSelectionState();
 
     activeEngine = engineName;
-    localStorage.setItem(ENGINE_STORAGE_KEY, engineName);
+    savePreference(ENGINE_STORAGE_KEY, engineName);
     updateEngineToggleUI();
     updateSubjectInfoPanel();
     if (mermaidRawCode) dispatchToActiveEngine(mermaidRawCode);
@@ -182,6 +189,7 @@ function updateEngineToggleUI() {
     }
     // Layout controls only apply to the custom engine
     layoutOptionsGroup.classList.toggle('is-hidden', !isCustom);
+    traceDepthOptions.classList.toggle('is-hidden', !isCustom);
 }
 
 function updateLayoutUI() {
@@ -219,7 +227,7 @@ function setLayoutMode(mode) {
     if (layoutMode === mode) return;
 
     layoutMode = mode;
-    localStorage.setItem(LAYOUT_MODE_STORAGE_KEY, mode);
+    savePreference(LAYOUT_MODE_STORAGE_KEY, mode);
 
     // Seed a snapshot from the current dagre baseline if none exists yet for this graph
     if (mode === 'custom' && mermaidRawCode && !loadNodePositions() && lastDagreBaseline.size > 0) {
@@ -246,15 +254,18 @@ function resetCustomLayout() {
     });
 }
 
-/* Teardown: kill selection + drop trace */
+/* Teardown before a re-render: kill selection, drop trace, close the panels that describe them */
 function clearActiveSelectionState() {
     if (activeSelectionTimeline) { activeSelectionTimeline.kill(); activeSelectionTimeline = null; }
     if (tracedNodeId) exitTrace();
     selectedNodeId = null;
+    hideKeyNavHint();
+    closeSummaryDock();
 }
 
 /* 5. File Ingestion (Dropzone & Input) */
 const dropzone = document.getElementById('dropzone');
+const uploadError = document.getElementById('upload-error');
 const fileInput = document.createElement('input');
 fileInput.type = 'file';
 fileInput.accept = '.mhtml,.html,.htm';
@@ -262,41 +273,66 @@ fileInput.style.display = 'none';
 document.body.appendChild(fileInput);
 
 dropzone.addEventListener('click', () => fileInput.click());
-fileInput.addEventListener('change', (e) => {
-    if (e.target.files.length) handleFile(e.target.files[0]);
+fileInput.addEventListener('change', () => {
+    const [file] = fileInput.files;
+    // Reset so the same file can be chosen again
+    fileInput.value = '';
+    if (file) handleFile(file);
 });
 
-dropzone.addEventListener('dragover', (e) => {
+/* The whole page takes the drop, because a near miss would make the browser open the file instead */
+const isFileDrag = (event) => Boolean(event.dataTransfer?.types.includes('Files'));
+
+document.addEventListener('dragover', (e) => {
+    if (!isFileDrag(e)) return;
     e.preventDefault();
     dropzone.classList.add('is-dragover');
 });
 
-dropzone.addEventListener('dragleave', (e) => {
-    e.preventDefault();
-    dropzone.classList.remove('is-dragover');
+document.addEventListener('dragleave', (e) => {
+    // Only leaving the window counts, not moving between elements
+    if (!e.relatedTarget) dropzone.classList.remove('is-dragover');
 });
 
-dropzone.addEventListener('drop', (e) => {
+document.addEventListener('drop', (e) => {
+    if (!isFileDrag(e)) return;
     e.preventDefault();
     dropzone.classList.remove('is-dragover');
-    if (e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    if (e.dataTransfer.files.length && !isFullView) handleFile(e.dataTransfer.files[0]);
 });
+
+function showUploadError(message) {
+    uploadError.textContent = message;
+    uploadError.classList.remove('is-hidden');
+}
+
+function clearUploadError() {
+    uploadError.textContent = '';
+    uploadError.classList.add('is-hidden');
+}
 
 async function handleFile(file) {
-    currentCurriculumName = file.name.replace(/\.(mhtml?|html)$/i, '');
-    const rawHtml = await extractHtmlFromFile(file);
-    await parseAndRender(rawHtml);
+    clearUploadError();
+    try {
+        const rawHtml = await extractHtmlFromFile(file);
+        await parseAndRender(rawHtml, file.name.replace(/\.(mhtml?|html?)$/i, ''));
+    } catch (error) {
+        console.error('Curriculum file error:', error);
+        showUploadError("That file couldn't be read. Save your Program Curriculum page from the portal again, then drop the new file here.");
+    }
 }
 
 /* 6. Parsing & Engine Dispatch */
-async function parseAndRender(html) {
+async function parseAndRender(html, curriculumName = '') {
     const { courses, courseTitleMap: parsedTitleMap, courseYearTermMap: parsedYearTermMap } = parseCurriculumHtml(html);
 
     if (courses.length === 0) {
-        container.innerHTML = '<p class="status-message status-message--error">Error: Couldn\'t extract course data. Ensure this is a valid portal HTML/MHTML export.</p>';
+        showUploadError('No subjects found in that file. Open your Program Curriculum in the portal, save the page as .mhtml or .html, then drop it here.');
         return;
     }
 
+    clearUploadError();
+    currentCurriculumName = curriculumName;
     const mermaidCode = buildMermaidCode(courses);
     await dispatchToActiveEngine(mermaidCode, { yearTermMap: parsedYearTermMap });
     // Render functions extract titles from mermaid (safe for presets); restore the
@@ -380,6 +416,7 @@ function hideCreditTooltip() {
 async function loadPresetCurriculum(preset, button) {
     button.classList.add('is-loading');
     button.disabled = true;
+    clearUploadError();
     currentCurriculumName = preset.label;
 
     try {
@@ -390,14 +427,14 @@ async function loadPresetCurriculum(preset, button) {
         updateLayoutUI();
     } catch (error) {
         console.error('Preset load error:', error);
-        container.innerHTML = '<p class="status-message status-message--error">Failed to load preset curriculum.</p>';
+        showUploadError("That preset couldn't be loaded. Try it again, or drop your own file.");
     } finally {
         button.classList.remove('is-loading');
         button.disabled = false;
     }
 }
 
-/* 8. Render Orchestration (Legacy Engine) */
+/* 8. Render Orchestration */
 const appShell       = document.querySelector('.app-shell');
 const container      = document.getElementById('graph-container');
 const controls       = document.getElementById('controls');
@@ -406,15 +443,20 @@ const previewCardTitle = document.getElementById('preview-card-title');
 const previewExpandBtn = document.getElementById('preview-expand-btn');
 
 let currentCurriculumName = '';
+let latestRenderId = 0; // lets a slow Legacy render notice that a newer render or a reset replaced it
 
-async function renderMermaidCode(mermaidCode, { yearTermMap } = {}) {
+/** Shared start of both engines' renders; returns what finishRender needs */
+function beginRender(mermaidCode, yearTermMap) {
+    latestRenderId += 1;
     mermaidRawCode = mermaidCode;
+    abandonNodeDrag();
 
     const wasEmpty = appShell.dataset.appState === 'empty';
     const beforeTop = wasEmpty ? emptyStage.getBoundingClientRect().top : 0;
 
-    setAppState('loaded');
-    container.innerHTML = '<p class="status-message status-message--loading">Rendering Skill Tree...</p>';
+    // A layout or engine change inside full view must stay in full view
+    if (wasEmpty) setAppState('loaded');
+    container.innerHTML = '<p class="status-message status-message--loading" role="status">Rendering Skill Tree...</p>';
     selectedNodeId = null;
     resetAdjacencyGraph();
     setCourseTitleMap(extractCourseTitleMapFromMermaid(mermaidCode));
@@ -422,35 +464,44 @@ async function renderMermaidCode(mermaidCode, { yearTermMap } = {}) {
     // whatever's already set. Callers loading genuinely new graph data must pass an explicit map.
     setCourseYearTermMap(yearTermMap ?? getCourseYearTermMap());
 
+    return { renderId: latestRenderId, wasEmpty, beforeTop };
+}
+
+function finishRender({ wasEmpty, beforeTop }) {
+    fitGraphToContent();
+    updatePreviewCardMeta();
+    if (wasEmpty) animateLoadedEntry(beforeTop);
+    showGraphStart();
+    attachNodeClickListeners();
+}
+
+/* 8b. Legacy Engine */
+/* Its animation writes into the graph, so the PNG export starts from this untouched copy */
+let untouchedLegacySvg = null;
+
+async function renderMermaidCode(mermaidCode, { yearTermMap } = {}) {
+    const render = beginRender(mermaidCode, yearTermMap);
+
     try {
         const svg = await renderMermaidSvg(mermaidCode);
+        if (render.renderId !== latestRenderId) return;
+
         container.innerHTML = svg;
-        resetZoom();
-        buildAdjacencyGraph(container.querySelector('svg'), mermaidRawCode);
-        updatePreviewCardMeta();
-        if (wasEmpty) animateLoadedEntry(beforeTop);
-        attachNodeClickListeners();
+        const svgElement = container.querySelector('svg');
+        svgElement.classList.add('legacy-engine-svg');
+        untouchedLegacySvg = svgElement.cloneNode(true);
+        buildAdjacencyGraph(svgElement, mermaidRawCode);
+        finishRender(render);
     } catch (err) {
         console.error('Mermaid error:', err);
-        container.innerHTML = '<p class="status-message status-message--error">Failed to render graph visually. You can still copy the raw code.</p>';
+        if (render.renderId !== latestRenderId) return;
+        container.innerHTML = '<p class="status-message status-message--error" role="alert">The Legacy engine couldn\'t draw this curriculum. Switch to Modern, or copy the tree code.</p>';
     }
 }
 
 /* 9. Render Orchestration (Custom Engine) */
 async function renderWithCustomEngine(mermaidCode, { yearTermMap } = {}) {
-    mermaidRawCode = mermaidCode;
-
-    const wasEmpty = appShell.dataset.appState === 'empty';
-    const beforeTop = wasEmpty ? emptyStage.getBoundingClientRect().top : 0;
-
-    setAppState('loaded');
-    container.innerHTML = '<p class="status-message status-message--loading">Rendering Skill Tree...</p>';
-    selectedNodeId = null;
-    resetAdjacencyGraph();
-    setCourseTitleMap(extractCourseTitleMapFromMermaid(mermaidCode));
-    // Omitting yearTermMap means "same graph, just re-rendering" (layout/engine/settings toggle) —
-    // preserve whatever's already set. Callers loading genuinely new graph data must pass an explicit map.
-    setCourseYearTermMap(yearTermMap ?? getCourseYearTermMap());
+    const render = beginRender(mermaidCode, yearTermMap);
 
     // Build adjacency graph from code before layout — no SVG needed
     buildAdjacencyGraphFromMermaidCode(mermaidCode);
@@ -481,13 +532,7 @@ async function renderWithCustomEngine(mermaidCode, { yearTermMap } = {}) {
     });
 
     if (layoutMode === 'custom') applyCustomPositions();
-
-    fitGraphToPreviewViewBox();
-    updatePreviewCardMeta();
-    if (wasEmpty) animateLoadedEntry(beforeTop);
-
-    resetZoom();
-    attachNodeClickListeners();
+    finishRender(render);
 }
 
 /* Applies stored custom snapshot over fresh dagre layout.
@@ -518,11 +563,13 @@ function applyCustomPositions() {
 }
 
 /* 10. Interaction & Selection */
+function canDragNodes() {
+    return activeEngine === 'custom' && layoutMode === 'custom';
+}
+
 function attachNodeClickListeners() {
     const svgElement = container.querySelector('svg');
     if (!svgElement) return;
-
-    const allowDrag = activeEngine === 'custom' && layoutMode === 'custom';
 
     getGraphNodes(svgElement).forEach((nodeElement) => {
         nodeElement.style.cursor = 'pointer';
@@ -535,8 +582,8 @@ function attachNodeClickListeners() {
         // Cancel long-press on touchmove only if finger drifted past threshold
         nodeElement.addEventListener('touchmove', cancelLongPressIfMoved, { passive: true });
         nodeElement.addEventListener('touchend', cancelLongPress, { passive: true });
-        // Custom layout mode: nodes are draggable (desktop mouse only)
-        if (allowDrag) nodeElement.addEventListener('mousedown', handleNodeDragStart);
+        // Touch starts its drag from the long press instead
+        if (canDragNodes()) nodeElement.addEventListener('mousedown', handleNodeDragStart);
     });
 
     // Edge hover preview — hovering a line previews the source node's connections
@@ -556,6 +603,10 @@ function selectNode(courseCode) {
     selectedNodeId = courseCode;
     if (!isFullView) fullViewBtn.click();
     openSummaryDock();
+    playSelectionAnimation(courseCode);
+}
+
+function playSelectionAnimation(courseCode) {
     const svgElement = container.querySelector('svg');
     const prereqMaxDepth = parseDepthSetting(prereqDepthSetting);
     if (activeEngine === 'custom') {
@@ -627,8 +678,8 @@ function handleNodeHoverEnd() {
 function handleNodeContextMenu(event) {
     if (activeEngine !== 'custom') return;
     event.preventDefault(); // suppress native context menu
-    // Mobile long-press often fires `contextmenu` too — skip if just toggled via long-press
-    if (Date.now() - lastTraceActionAt < 700) return;
+    // Mobile long-press often fires `contextmenu` too — skip if the finger is still down or just toggled the trace
+    if (longPressTimer || draggingNode || Date.now() - lastTraceActionAt < 700) return;
 
     const courseCode = extractCourseCodeFromNodeElement(event.currentTarget);
     if (courseCode) toggleTrace(courseCode);
@@ -648,7 +699,8 @@ function handleNodeTouchStart(event) {
         const courseCode = extractCourseCodeFromNodeElement(nodeElement);
         if (!courseCode) return;
         longPressFired = true; // guard the synthesized click that follows touchend
-        toggleTrace(courseCode);
+        if (canDragNodes()) holdNodeForDrag(nodeElement); // traces on release, if the finger never moved
+        else toggleTrace(courseCode);
     }, LONG_PRESS_MS);
 }
 
@@ -706,7 +758,7 @@ function exitTrace() {
     lastTraceActionAt = Date.now();
 }
 
-/* Node Dragging (Custom Layout mode — desktop mouse only) */
+/* Node Dragging (Custom Layout mode) */
 
 /** Parses `translate(x, y)` from a node group's transform attribute */
 function parseNodeTranslate(nodeElement) {
@@ -780,24 +832,34 @@ function rerouteAllEdges(svgElement) {
     getGraphEdges(svgElement).forEach((edgeElement) => routeEdgeElement(edgeElement, allNodeGeos));
 }
 
-function handleNodeDragStart(event) {
-    if (activeEngine !== 'custom' || layoutMode !== 'custom') return;
-    event.stopPropagation(); // block the wrapper pan handler
-
-    draggingNode = event.currentTarget;
+function startNodeDrag(nodeElement, pointerX, pointerY) {
+    draggingNode = nodeElement;
     didDragNode = false;
-    const translate = parseNodeTranslate(draggingNode);
-    dragStart = { mouseX: event.clientX, mouseY: event.clientY, nodeX: translate.x, nodeY: translate.y };
+    const translate = parseNodeTranslate(nodeElement);
+    dragStart = { pointerX, pointerY, nodeX: translate.x, nodeY: translate.y };
 }
 
-function onDocumentMouseMove(event) {
-    if (!draggingNode) return;
+function handleNodeDragStart(event) {
+    if (!canDragNodes() || event.button !== 0 || event.ctrlKey) return; // right-click and the Mac's Ctrl+click trace
+    event.stopPropagation(); // block the wrapper pan handler
+    startNodeDrag(event.currentTarget, event.clientX, event.clientY);
+}
 
+function holdNodeForDrag(nodeElement) {
+    startNodeDrag(nodeElement, longPressStartX, longPressStartY);
+    panning = false; // the touch began as a possible pan
+    nodeElement.classList.add('is-held');
+}
+
+function moveDraggedNode(pointerX, pointerY, thresholdPx) {
     // Convert screen-pixel delta into SVG units (the container is CSS-scaled by `scale`)
-    const deltaX = (event.clientX - dragStart.mouseX) / scale;
-    const deltaY = (event.clientY - dragStart.mouseY) / scale;
+    const deltaX = (pointerX - dragStart.pointerX) / scale;
+    const deltaY = (pointerY - dragStart.pointerY) / scale;
     const newX = dragStart.nodeX + deltaX;
     const newY = dragStart.nodeY + deltaY;
+
+    // A small slip of the hand is still a click or a hold
+    if (!didDragNode && Math.hypot(pointerX - dragStart.pointerX, pointerY - dragStart.pointerY) < thresholdPx) return;
 
     draggingNode.setAttribute('transform', `translate(${newX}, ${newY})`);
     didDragNode = true;
@@ -806,22 +868,51 @@ function onDocumentMouseMove(event) {
     rerouteEdgesForNode(container.querySelector('svg'), courseCode);
 }
 
-function onDocumentMouseUp() {
+/** A dragged subject can leave the drawn area, so the area grows while the view stays where it is */
+function refitAfterDrag(nodeElement) {
+    const before = nodeElement.getBoundingClientRect();
+    fitGraphToContent();
+    const after = nodeElement.getBoundingClientRect();
+    pointX += before.left - after.left;
+    pointY += before.top - after.top;
+
+    // The new size applies at once, so easing the transform would show as a short jump
+    container.style.transition = 'none';
+    setTransform();
+    container.getBoundingClientRect();
+    container.style.transition = '';
+}
+
+function finishNodeDrag() {
     if (!draggingNode) return;
 
-    const courseCode = draggingNode.getAttribute('data-course-code');
-    const translate = parseNodeTranslate(draggingNode);
-    const positions = loadNodePositions() ?? {};
-    positions[courseCode] = { x: translate.x, y: translate.y };
-    saveNodePositions(positions);
+    draggingNode.classList.remove('is-held');
+    if (didDragNode) {
+        refitAfterDrag(draggingNode);
+        const courseCode = draggingNode.getAttribute('data-course-code');
+        const translate = parseNodeTranslate(draggingNode);
+        const positions = loadNodePositions() ?? {};
+        positions[courseCode] = { x: translate.x, y: translate.y };
+        saveNodePositions(positions);
+    }
 
     draggingNode = null;
     dragStart = null;
     // didDragNode stays true until the synthesized click fires and clears it
 }
 
-document.addEventListener('mousemove', onDocumentMouseMove);
-document.addEventListener('mouseup', onDocumentMouseUp);
+document.addEventListener('mousemove', (event) => {
+    if (draggingNode) moveDraggedNode(event.clientX, event.clientY, DRAG_THRESHOLD_PX);
+});
+document.addEventListener('mouseup', finishNodeDrag);
+
+/** A new render replaces the held node, and then its touchend never arrives */
+function abandonNodeDrag() {
+    cancelLongPress();
+    draggingNode = null;
+    didDragNode = false;
+    dragStart = null;
+}
 
 function clearAllHighlights() {
     hideKeyNavHint();
@@ -1036,18 +1127,32 @@ function closeSummaryDock() {
 const wrapper = document.getElementById('graph-wrapper');
 const zoomInBtn = document.getElementById('zoom-in');
 const zoomOutBtn = document.getElementById('zoom-out');
-const zoomResetBtn = document.getElementById('zoom-reset');
+const zoomFitBtn = document.getElementById('zoom-fit');
+
+const MIN_SCALE = 0.03; // low enough to fit a long curriculum on a phone
+const MAX_SCALE = 8;
+const VIEW_MARGIN_PX = 24;
+const VIEW_TOP_CLEARANCE_PX = 72; // room for the Deselect and Close buttons
 
 let scale = 1;
 let pointX = 0;
 let pointY = 0;
 let startX = 0;
 let startY = 0;
+let pressX = 0;
+let pressY = 0;
 let panning = false;
 let didPan = false;
+let glideTween = null; // the eased movement to a subject
 
-function setTransform() {
+function drawTransform() {
     container.style.transform = `translate(${pointX}px, ${pointY}px) scale(${scale})`;
+}
+
+/** Any other movement replaces a glide that is still running, or the two would pull against each other */
+function setTransform() {
+    glideTween?.kill();
+    drawTransform();
 }
 
 function resetZoom() {
@@ -1057,9 +1162,110 @@ function resetZoom() {
     setTransform();
 }
 
+/** Zooms while the given screen point stays still. The transform origin is the view's top-left corner. */
+function zoomAt(clientX, clientY, targetScale) {
+    const nextScale = Math.max(MIN_SCALE, Math.min(targetScale, MAX_SCALE));
+    const ratio = nextScale / scale;
+    const viewRect = wrapper.getBoundingClientRect();
+    const viewX = clientX - viewRect.left;
+    const viewY = clientY - viewRect.top;
+    pointX = viewX - (viewX - pointX) * ratio;
+    pointY = viewY - (viewY - pointY) * ratio;
+    scale = nextScale;
+    setTransform();
+}
+
+function zoomFromCenter(factor) {
+    const viewRect = wrapper.getBoundingClientRect();
+    zoomAt(viewRect.left + viewRect.width / 2, viewRect.top + viewRect.height / 2, scale * factor);
+}
+
+/** The part of the full view that the top buttons and the control dock leave free */
+function getFreeViewArea() {
+    const dockHeight = controlDock.classList.contains('is-collapsed') ? 0 : controlDock.offsetHeight + VIEW_MARGIN_PX;
+    return {
+        left: VIEW_MARGIN_PX,
+        top: VIEW_TOP_CLEARANCE_PX,
+        width: container.clientWidth - VIEW_MARGIN_PX * 2,
+        height: container.clientHeight - VIEW_TOP_CLEARANCE_PX - VIEW_MARGIN_PX - dockHeight
+    };
+}
+
+/** The graph's untransformed box; its container centers it, even when it is larger */
+function getGraphBox() {
+    const svgElement = container.querySelector('svg');
+    if (!svgElement) return null;
+    const svgStyle = getComputedStyle(svgElement);
+    const width = parseFloat(svgStyle.width);
+    const height = parseFloat(svgStyle.height);
+    return { width, height, left: (container.clientWidth - width) / 2, top: (container.clientHeight - height) / 2 };
+}
+
+/** Centers the graph on each axis where it fits, and shows its start where it does not */
+function placeGraph(graphBox, viewArea, targetScale) {
+    const alignAxis = (areaStart, areaSize, graphStart, graphSize) =>
+        areaStart + Math.max(0, (areaSize - graphSize * targetScale) / 2) - graphStart * targetScale;
+
+    scale = targetScale;
+    pointX = alignAxis(viewArea.left, viewArea.width, graphBox.left, graphBox.width);
+    pointY = alignAxis(viewArea.top, viewArea.height, graphBox.top, graphBox.height);
+    setTransform();
+}
+
+/** A subject's box in graph pixels, so the current pan, zoom and any easing do not matter */
+function getSubjectBox(nodeElement) {
+    const { x, y, width, height } = nodeElement.getBBox();
+    const { a: ratio, e: offsetX, f: offsetY } = nodeElement.getCTM();
+    return { left: x * ratio + offsetX, top: y * ratio + offsetY, width: width * ratio, height: height * ratio };
+}
+
+/** The subject closest to the graph's top-left corner */
+function getFirstSubjectBox() {
+    const subjectBoxes = getGraphNodes(container.querySelector('svg')).map(getSubjectBox);
+    return subjectBoxes.reduce((first, box) => (box.left + box.top < first.left + first.top ? box : first));
+}
+
+/** Full size from the start of the graph. The corner itself can be empty, so a small window moves on to the first subject. */
+function showGraphStart() {
+    const graphBox = getGraphBox();
+    if (!isFullView || !graphBox) { resetZoom(); return; }
+
+    const viewArea = getFreeViewArea();
+    placeGraph(graphBox, viewArea, 1);
+    const subject = getFirstSubjectBox();
+    if (subject.left + subject.width > viewArea.width) pointX -= subject.left;
+    if (subject.top + subject.height > viewArea.height) pointY -= subject.top;
+    setTransform();
+}
+
+function fitGraphToView() {
+    const graphBox = getGraphBox();
+    if (!graphBox) return;
+    const viewArea = getFreeViewArea();
+    const fitScale = Math.min(viewArea.width / graphBox.width, viewArea.height / graphBox.height, 1);
+    placeGraph(graphBox, viewArea, Math.max(fitScale, MIN_SCALE));
+}
+
+/** Panels and buttons float over the graph, and keep their own scrolling and clicks */
+function isOnOverlay(event) {
+    return Boolean(event.target.closest('.summary-dock, .control-dock, .subject-info-stack, .subject-search, .key-nav-hint, button'));
+}
+
+wrapper.addEventListener('pointerdown', (event) => {
+    // Not every browser sends a click after a hold or a drag, and a leftover flag would swallow the next one.
+    // A second finger is not primary, so it cannot clear the flags of a drag in progress.
+    if (event.isPrimary) {
+        longPressFired = false;
+        didDragNode = false;
+    }
+    if (!isOnOverlay(event)) glideTween?.kill();
+});
+
 wrapper.addEventListener('mousedown', (e) => {
-    if (mermaidRawCode === '' || !isFullView) return;
+    if (mermaidRawCode === '' || !isFullView || isOnOverlay(e)) return;
     e.preventDefault();
+    pressX = e.clientX;
+    pressY = e.clientY;
     startX = e.clientX - pointX;
     startY = e.clientY - pointY;
     panning = true;
@@ -1082,6 +1288,7 @@ wrapper.addEventListener('mouseleave', () => {
 wrapper.addEventListener('mousemove', (e) => {
     if (!panning || mermaidRawCode === '' || !isFullView) return;
     e.preventDefault();
+    if (!didPan && Math.hypot(e.clientX - pressX, e.clientY - pressY) < DRAG_THRESHOLD_PX) return;
     pointX = e.clientX - startX;
     pointY = e.clientY - startY;
     didPan = true;
@@ -1089,55 +1296,45 @@ wrapper.addEventListener('mousemove', (e) => {
 });
 
 wrapper.addEventListener('wheel', (e) => {
-    if (mermaidRawCode === '' || !isFullView) return;
+    if (mermaidRawCode === '' || !isFullView || isOnOverlay(e)) return;
     e.preventDefault();
-
-    const scaledX = (e.clientX - pointX) / scale;
-    const scaledY = (e.clientY - pointY) / scale;
-    const zoomDirection = e.deltaY > 0 ? -1 : 1;
     const zoomSpeed = 1.1;
-
-    if (zoomDirection > 0) {
-        scale *= zoomSpeed;
-    } else {
-        scale /= zoomSpeed;
-    }
-
-    scale = Math.max(0.1, Math.min(scale, 8));
-    pointX = e.clientX - scaledX * scale;
-    pointY = e.clientY - scaledY * scale;
-
-    setTransform();
+    zoomAt(e.clientX, e.clientY, e.deltaY > 0 ? scale / zoomSpeed : scale * zoomSpeed);
 });
 
-zoomInBtn.addEventListener('click', () => {
-    scale = Math.min(scale * 1.3, 8);
-    setTransform();
+zoomInBtn.addEventListener('click', () => zoomFromCenter(1.3));
+zoomOutBtn.addEventListener('click', () => zoomFromCenter(1 / 1.3));
+zoomFitBtn.addEventListener('click', () => {
+    uncoverGraphOnPhone();
+    fitGraphToView();
 });
 
-zoomOutBtn.addEventListener('click', () => {
-    scale = Math.max(scale / 1.3, 0.1);
-    setTransform();
-});
+/** The open control sheet covers most of a phone's screen */
+function uncoverGraphOnPhone() {
+    if (phoneLayout.matches && !controlDock.classList.contains('is-collapsed')) setDockCollapsed(true);
+}
 
-zoomResetBtn.addEventListener('click', resetZoom);
-
-/* Touch — single finger pan, two-finger pinch zoom */
+/* Touch — single finger pan, two-finger pinch zoom, hold and move to drag a subject */
 let pinchStartDistance = 0;
 let pinchStartScale = 1;
 
-wrapper.addEventListener('touchstart', (e) => {
-    if (mermaidRawCode === '' || !isFullView) return;
+/** A finger that rests on a panel takes no part in the graph's gestures */
+function getGraphTouches(event) {
+    return [...event.touches].filter((touch) => !isOnOverlay(touch));
+}
 
-    if (e.touches.length === 2) {
-        pinchStartDistance = Math.hypot(
-            e.touches[1].clientX - e.touches[0].clientX,
-            e.touches[1].clientY - e.touches[0].clientY
-        );
+wrapper.addEventListener('touchstart', (e) => {
+    if (mermaidRawCode === '' || !isFullView || isOnOverlay(e)) return;
+
+    const [firstTouch, secondTouch] = getGraphTouches(e);
+    if (secondTouch) {
+        cancelLongPress();
+        finishNodeDrag();
+        pinchStartDistance = Math.hypot(secondTouch.clientX - firstTouch.clientX, secondTouch.clientY - firstTouch.clientY);
         pinchStartScale = scale;
     } else {
-        startX = e.touches[0].clientX - pointX;
-        startY = e.touches[0].clientY - pointY;
+        pressX = firstTouch.clientX;
+        pressY = firstTouch.clientY;
         panning = true;
         didPan = false;
         wrapper.classList.add('is-panning');
@@ -1145,36 +1342,54 @@ wrapper.addEventListener('touchstart', (e) => {
 }, { passive: true });
 
 wrapper.addEventListener('touchmove', (e) => {
-    if (mermaidRawCode === '' || !isFullView) return;
-    e.preventDefault();
+    if (mermaidRawCode === '' || !isFullView || isOnOverlay(e)) return;
 
-    if (e.touches.length === 2) {
-        const currentDistance = Math.hypot(
-            e.touches[1].clientX - e.touches[0].clientX,
-            e.touches[1].clientY - e.touches[0].clientY
-        );
-        const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
-        const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+    const [firstTouch, secondTouch] = getGraphTouches(e);
+    if (draggingNode) {
+        e.preventDefault();
+        moveDraggedNode(firstTouch.clientX, firstTouch.clientY, LONG_PRESS_MOVE_THRESHOLD_PX);
+    } else if (secondTouch && pinchStartDistance > 0) {
+        e.preventDefault();
+        const currentDistance = Math.hypot(secondTouch.clientX - firstTouch.clientX, secondTouch.clientY - firstTouch.clientY);
+        const midX = (firstTouch.clientX + secondTouch.clientX) / 2;
+        const midY = (firstTouch.clientY + secondTouch.clientY) / 2;
 
-        const scaledMidX = (midX - pointX) / scale;
-        const scaledMidY = (midY - pointY) / scale;
-
-        scale = Math.max(0.1, Math.min((pinchStartScale * currentDistance) / pinchStartDistance, 8));
-        pointX = midX - scaledMidX * scale;
-        pointY = midY - scaledMidY * scale;
-        setTransform();
+        zoomAt(midX, midY, (pinchStartScale * currentDistance) / pinchStartDistance);
     } else if (panning) {
-        pointX = e.touches[0].clientX - startX;
-        pointY = e.touches[0].clientY - startY;
-        didPan = true;
+        if (!didPan) {
+            // A fingertip rolls a little during a tap, and that must still select the subject
+            if (Math.hypot(firstTouch.clientX - pressX, firstTouch.clientY - pressY) < LONG_PRESS_MOVE_THRESHOLD_PX) return;
+            startX = firstTouch.clientX - pointX;
+            startY = firstTouch.clientY - pointY;
+            didPan = true;
+        }
+        e.preventDefault();
+        pointX = firstTouch.clientX - startX;
+        pointY = firstTouch.clientY - startY;
         setTransform();
     }
 }, { passive: false });
 
-wrapper.addEventListener('touchend', () => {
+function endTouch() {
     panning = false;
+    pinchStartDistance = 0;
     wrapper.classList.remove('is-panning');
     setTimeout(() => { didPan = false; }, 0);
+}
+
+wrapper.addEventListener('touchend', (event) => {
+    if (isOnOverlay(event)) return;
+    const heldNode = draggingNode;
+    finishNodeDrag();
+    if (heldNode && !didDragNode) toggleTrace(heldNode.getAttribute('data-course-code'));
+    endTouch();
+}, { passive: true });
+
+// The system can take a touch over, for example for an incoming call
+wrapper.addEventListener('touchcancel', () => {
+    cancelLongPress();
+    finishNodeDrag();
+    endTouch();
 }, { passive: true });
 
 /* 14. Navigation & Global Controls */
@@ -1200,6 +1415,7 @@ const layoutResetBtn = document.getElementById('layout-reset-btn');
 /* Chain depth controls */
 const prereqDepthSelect = document.getElementById('prereq-depth-select');
 const traceDepthSelect = document.getElementById('trace-depth-select');
+const traceDepthOptions = document.getElementById('trace-depth-options');
 
 /* Config export / import */
 const exportConfigBtn = document.getElementById('export-config-btn');
@@ -1226,6 +1442,7 @@ engineCustomBtnRail.addEventListener('click', () => switchEngine('custom'));
 function setDockCollapsed(collapsed) {
     gsap.killTweensOf([controlDock, dockRevealBtn]);
     dockCollapseBtn.setAttribute('aria-expanded', String(!collapsed));
+    const hadFocus = controlDock.contains(document.activeElement) || document.activeElement === dockRevealBtn;
 
     if (collapsed) {
         controlDock.classList.add('is-collapsed');
@@ -1234,6 +1451,7 @@ function setDockCollapsed(collapsed) {
             duration: 0.32, ease: 'cubic-bezier(0.4, 0, 0.6, 1)',
             onComplete: () => {
                 dockRevealBtn.classList.remove('is-hidden');
+                if (hadFocus) dockRevealBtn.focus({ preventScroll: true });
                 gsap.fromTo(dockRevealBtn,
                     { opacity: 0, scale: 0.4 },
                     { opacity: 1, scale: 1, duration: 0.32, ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' }
@@ -1248,6 +1466,7 @@ function setDockCollapsed(collapsed) {
         onComplete: () => {
             dockRevealBtn.classList.add('is-hidden');
             controlDock.classList.remove('is-collapsed');
+            if (hadFocus) dockCollapseBtn.focus({ preventScroll: true });
             gsap.fromTo(controlDock,
                 { opacity: 0, scale: 0.6, y: 24, x: 40 },
                 {
@@ -1266,15 +1485,14 @@ dockRevealBtn.addEventListener('click', () => setDockCollapsed(false));
 function applyLayoutOption(changedDirection, changedSpacing) {
     if (changedDirection) {
         layoutDirection = changedDirection;
-        localStorage.setItem(LAYOUT_DIR_STORAGE_KEY, layoutDirection);
+        savePreference(LAYOUT_DIR_STORAGE_KEY, layoutDirection);
     }
     if (changedSpacing) {
         layoutSpacing = changedSpacing;
-        localStorage.setItem(LAYOUT_SPACING_STORAGE_KEY, layoutSpacing);
+        savePreference(LAYOUT_SPACING_STORAGE_KEY, layoutSpacing);
     }
     updateLayoutUI();
-    if (activeSelectionTimeline) { activeSelectionTimeline.kill(); activeSelectionTimeline = null; }
-    selectedNodeId = null;
+    clearActiveSelectionState();
     if (mermaidRawCode) renderWithCustomEngine(mermaidRawCode);
 }
 
@@ -1283,7 +1501,11 @@ layoutDirTbBtn.addEventListener('click', () => applyLayoutOption('TB', null));
 layoutSpacingSelect.addEventListener('change', () => applyLayoutOption(null, layoutSpacingSelect.value));
 
 layoutModeDefaultBtn.addEventListener('click', () => setLayoutMode('default'));
-layoutModeCustomBtn.addEventListener('click', () => setLayoutMode('custom'));
+layoutModeCustomBtn.addEventListener('click', () => {
+    setLayoutMode('custom');
+    // A mouse finds out by trying; the hold that a finger needs has to be told
+    if (window.matchMedia('(hover: none)').matches) flashUiMessage('Hold a subject, then drag it', layoutModeCustomBtn);
+});
 layoutModeYearTermBtn.addEventListener('click', () => setLayoutMode('year-term'));
 layoutResetBtn.addEventListener('click', resetCustomLayout);
 
@@ -1298,15 +1520,18 @@ function updateDepthUI() {
 function applyDepthOption(type, value) {
     if (type === 'prereq') {
         prereqDepthSetting = value;
-        localStorage.setItem(PREREQ_DEPTH_STORAGE_KEY, value);
+        savePreference(PREREQ_DEPTH_STORAGE_KEY, value);
     } else {
         traceDepthSetting = value;
-        localStorage.setItem(TRACE_DEPTH_STORAGE_KEY, value);
+        savePreference(TRACE_DEPTH_STORAGE_KEY, value);
     }
     updateDepthUI();
-    // Re-select so new depth takes effect immediately
-    if (selectedNodeId) selectNode(selectedNodeId);
-    if (tracedNodeId) { exitTrace(); enterTrace(tracedNodeId); }
+    // Redraw what this depth controls, so it takes effect immediately
+    if (type === 'prereq' && selectedNodeId) {
+        openSummaryDock();
+        playSelectionAnimation(selectedNodeId);
+    }
+    if (type === 'trace' && tracedNodeId) enterTrace(tracedNodeId);
 }
 
 prereqDepthSelect.addEventListener('change', () => applyDepthOption('prereq', prereqDepthSelect.value));
@@ -1325,9 +1550,8 @@ function enhanceSelectAsGlassDropdown(selectElement) {
     wrapper.className = 'glass-select';
     selectElement.parentNode.insertBefore(wrapper, selectElement);
     wrapper.appendChild(selectElement);
+    // The stylesheet shows either the native control (phones) or the trigger, never both
     selectElement.classList.add('glass-select__native');
-    selectElement.setAttribute('tabindex', '-1');
-    selectElement.setAttribute('aria-hidden', 'true');
 
     const trigger = document.createElement('button');
     trigger.type = 'button';
@@ -1413,7 +1637,6 @@ function enhanceSelectAsGlassDropdown(selectElement) {
             selectElement.value = option.value;
             selectElement.dispatchEvent(new Event('change', { bubbles: true }));
         }
-        syncTriggerLabel();
         closeList(true);
     }
 
@@ -1436,7 +1659,8 @@ function enhanceSelectAsGlassDropdown(selectElement) {
                 if (isOpen) commitSelection(activeIndex); else openList();
                 break;
             case 'Escape':
-                if (isOpen) { event.preventDefault(); closeList(true); }
+                // Stops here, because the same key also closes the full view
+                if (isOpen) { event.preventDefault(); event.stopPropagation(); closeList(true); }
                 break;
             case 'Home':
                 if (isOpen) { event.preventDefault(); setActive(0); }
@@ -1450,10 +1674,21 @@ function enhanceSelectAsGlassDropdown(selectElement) {
     // Lets updateLayoutUI / updateDepthUI refresh the visible label after a programmatic
     // `select.value = …` (which doesn't fire `change`), keeping the custom UI in sync.
     selectElement._syncGlassDropdown = syncTriggerLabel;
+    // Phones change the native control directly
+    selectElement.addEventListener('change', syncTriggerLabel);
+    // A label only reaches its own control, which is hidden while the trigger shows
+    selectElement.labels.forEach((label) => label.addEventListener('click', () => trigger.focus()));
     syncTriggerLabel();
 }
 
-[layoutSpacingSelect, prereqDepthSelect, traceDepthSelect].forEach(enhanceSelectAsGlassDropdown);
+/* PNG size: how many image pixels one graph pixel gets */
+const PNG_SIZE_STORAGE_KEY = 'portal_parser_png_size';
+const pngSizeSelect = document.getElementById('png-size-select');
+
+pngSizeSelect.value = localStorage.getItem(PNG_SIZE_STORAGE_KEY) || '1';
+pngSizeSelect.addEventListener('change', () => savePreference(PNG_SIZE_STORAGE_KEY, pngSizeSelect.value));
+
+[layoutSpacingSelect, prereqDepthSelect, traceDepthSelect, pngSizeSelect].forEach(enhanceSelectAsGlassDropdown);
 
 /* Generic hover/focus tooltip for icon-only buttons — shares the credit-tooltip glass look,
    positioned above the target (the dock buttons live at the bottom of the viewport). */
@@ -1465,35 +1700,47 @@ function showUiTooltip(label, targetElement) {
     uiTooltip.textContent = label;
     uiTooltip.classList.add('visible');
     const rect = targetElement.getBoundingClientRect();
-    uiTooltip.style.left = `${rect.left + window.scrollX + rect.width / 2}px`;
-    uiTooltip.style.top = `${rect.top + window.scrollY - uiTooltip.offsetHeight - 8}px`;
+    const gap = 8;
+    // Near an edge the label moves inward, or below the button when there is no room above it
+    const halfWidth = uiTooltip.offsetWidth / 2 + gap;
+    const centerX = Math.min(Math.max(rect.left + rect.width / 2, halfWidth), document.documentElement.clientWidth - halfWidth);
+    const topAbove = rect.top - uiTooltip.offsetHeight - gap;
+    uiTooltip.style.left = `${centerX + window.scrollX}px`;
+    uiTooltip.style.top = `${(topAbove < 0 ? rect.bottom + gap : topAbove) + window.scrollY}px`;
 }
 
 function hideUiTooltip() {
     uiTooltip.classList.remove('visible');
 }
 
-let flashUiMessageTimeoutId = null;
+const messageAnnouncer = document.getElementById('message-announcer');
+let flashUiMessageTimeoutId = null; // set while a message shows; hover labels wait until it is gone
 
 // One-off transient message (e.g. export failures) near a target element — distinct from the
 // persistent hover tooltip above, but reuses the same floating element to avoid a second UI component.
 function flashUiMessage(label, targetElement, { isError = false, durationMs = 3200 } = {}) {
     if (flashUiMessageTimeoutId) clearTimeout(flashUiMessageTimeoutId);
     uiTooltip.classList.toggle('is-error', isError);
+    messageAnnouncer.textContent = label;
     showUiTooltip(label, targetElement);
     flashUiMessageTimeoutId = setTimeout(() => {
         hideUiTooltip();
         uiTooltip.classList.remove('is-error');
+        messageAnnouncer.textContent = ''; // so the same message is read out again next time
         flashUiMessageTimeoutId = null;
     }, durationMs);
 }
 
 function attachTooltip(element, label) {
     if (!element || !label) return;
-    element.addEventListener('mouseenter', () => showUiTooltip(label, element));
-    element.addEventListener('mouseleave', hideUiTooltip);
-    element.addEventListener('focus', () => showUiTooltip(label, element));
-    element.addEventListener('blur', hideUiTooltip);
+    const show = () => { if (!flashUiMessageTimeoutId) showUiTooltip(label, element); };
+    const hide = () => { if (!flashUiMessageTimeoutId) hideUiTooltip(); };
+    element.addEventListener('mouseenter', show);
+    element.addEventListener('mouseleave', hide);
+    // The keyboard lands on a label's input, not on the label
+    const focusTarget = element.control ?? element;
+    focusTarget.addEventListener('focus', show);
+    focusTarget.addEventListener('blur', hide);
 }
 
 // Icon-only buttons: surface their aria-label as a hover tooltip
@@ -1502,17 +1749,27 @@ function attachTooltip(element, label) {
     document.querySelector('label[for="import-config-input"]'),
     document.querySelector('label[for="import-config-input-rail"]'),
     exportPngBtn, exportPngBtnRail,
-    layoutResetBtn,
-    document.getElementById('zoom-out'),
-    document.getElementById('zoom-in'),
-    document.getElementById('zoom-reset')
+    layoutDirLrBtn, layoutDirTbBtn, layoutResetBtn,
+    zoomOutBtn, zoomFitBtn, zoomInBtn,
+    fullViewCloseBtn, previewExpandBtn
 ].forEach((element) => attachTooltip(element, element && element.getAttribute('aria-label')));
 
 /* Config Export / Import */
+const DEPTH_OPTIONS = ['1', '2', 'full'];
+const CONFIG_OPTIONS = {
+    engine: ['legacy', 'custom'],
+    layoutMode: ['default', 'custom', 'year-term'],
+    layoutDirection: ['LR', 'TB'],
+    layoutSpacing: Object.keys(SPACING_PRESETS),
+    prereqDepth: DEPTH_OPTIONS,
+    traceDepth: DEPTH_OPTIONS
+};
+
 function exportConfig() {
     const config = {
         version: 2,
         engine: activeEngine,
+        layoutMode,
         layoutDirection,
         layoutSpacing,
         prereqDepth: prereqDepthSetting,
@@ -1528,34 +1785,58 @@ function exportConfig() {
     URL.revokeObjectURL(downloadUrl);
 }
 
+/** Keeps only values the controls know, because an unknown one would be saved and break them on every visit */
+function parseConfig(jsonText) {
+    const config = JSON.parse(jsonText) ?? {};
+    const settings = Object.fromEntries(Object.entries(CONFIG_OPTIONS)
+        .filter(([name, allowedValues]) => allowedValues.includes(config[name]))
+        .map(([name]) => [name, config[name]]));
+    const subjectState = new Map(Object.entries(config.subjectState ?? {})
+        .filter(([, state]) => SUBJECT_STATES.includes(state)));
+    return { settings, subjectState };
+}
+
+function applyConfigSettings(settings) {
+    activeEngine = settings.engine ?? activeEngine;
+    layoutMode = settings.layoutMode ?? layoutMode;
+    layoutDirection = settings.layoutDirection ?? layoutDirection;
+    layoutSpacing = settings.layoutSpacing ?? layoutSpacing;
+    prereqDepthSetting = settings.prereqDepth ?? prereqDepthSetting;
+    traceDepthSetting = settings.traceDepth ?? traceDepthSetting;
+
+    savePreference(ENGINE_STORAGE_KEY, activeEngine);
+    savePreference(LAYOUT_MODE_STORAGE_KEY, layoutMode);
+    savePreference(LAYOUT_DIR_STORAGE_KEY, layoutDirection);
+    savePreference(LAYOUT_SPACING_STORAGE_KEY, layoutSpacing);
+    savePreference(PREREQ_DEPTH_STORAGE_KEY, prereqDepthSetting);
+    savePreference(TRACE_DEPTH_STORAGE_KEY, traceDepthSetting);
+}
+
 function importConfig(jsonText, triggerElement) {
-    let config;
+    let parsedConfig;
     try {
-        config = JSON.parse(jsonText);
+        parsedConfig = parseConfig(jsonText);
     } catch (error) {
         console.error('Config import error:', error);
         flashUiMessage("Couldn't read that file — is it a valid config JSON?", triggerElement, { isError: true });
         return;
     }
 
-    if (config.engine && config.engine !== activeEngine) switchEngine(config.engine);
-    if (config.layoutDirection || config.layoutSpacing) {
-        applyLayoutOption(config.layoutDirection ?? null, config.layoutSpacing ?? null);
+    const { settings, subjectState } = parsedConfig;
+    if (Object.keys(settings).length === 0 && subjectState.size === 0) {
+        flashUiMessage('No settings found. Choose a file made with Export Config.', triggerElement, { isError: true });
+        return;
     }
-    if (config.prereqDepth) {
-        prereqDepthSetting = config.prereqDepth;
-        localStorage.setItem(PREREQ_DEPTH_STORAGE_KEY, prereqDepthSetting);
-    }
-    if (config.traceDepth) {
-        traceDepthSetting = config.traceDepth;
-        localStorage.setItem(TRACE_DEPTH_STORAGE_KEY, traceDepthSetting);
-    }
-    if (config.subjectState && Object.keys(config.subjectState).length > 0) {
-        window.applySubjectState(new Map(Object.entries(config.subjectState)));
-    }
+
+    clearActiveSelectionState();
+    applyConfigSettings(settings);
+    if (subjectState.size > 0) lastSubjectStateMap = subjectState;
+    updateEngineToggleUI();
+    updateLayoutUI();
     updateDepthUI();
-    // Re-render with the imported settings if a graph is loaded
+    updateSubjectInfoPanel();
     if (mermaidRawCode) dispatchToActiveEngine(mermaidRawCode);
+    flashUiMessage('Config imported', triggerElement);
 }
 
 // Shared by the inline strip and the rail's duplicated config input
@@ -1581,13 +1862,16 @@ exportConfigBtnRail.addEventListener('click', exportConfig);
 importConfigInputRail.addEventListener('change', handleConfigFileChange);
 
 /* PNG Export */
-function buildCustomEngineCssText() {
+/** The exported image is a document of its own, so it needs the graph's rules and the current theme's values */
+function buildGraphCssText() {
     const collectedRules = [];
+    const themeValues = [];
+    const rootStyle = getComputedStyle(document.documentElement);
     const collectFromRuleList = (cssRules) => {
         Array.from(cssRules).forEach((rule) => {
             if (rule instanceof CSSMediaRule) {
                 collectFromRuleList(rule.cssRules);
-            } else if (rule.selectorText?.includes('custom-engine-svg')) {
+            } else if (rule.selectorText?.includes('-engine-svg')) {
                 collectedRules.push(rule.cssText);
             }
         });
@@ -1599,39 +1883,70 @@ function buildCustomEngineCssText() {
             // Cross-origin stylesheet; none expected among this app's same-origin assets
         }
     });
-    return collectedRules.join('\n');
+    const tokenNames = new Set([...collectedRules.join('').matchAll(/var\((--[\w-]+)/g)].map(([, tokenName]) => tokenName));
+    tokenNames.forEach((tokenName) => themeValues.push(`${tokenName}: ${rootStyle.getPropertyValue(tokenName)};`));
+    return `svg { ${themeValues.join(' ')} }\n${collectedRules.join('\n')}`;
+}
+
+let embeddedFontCss = '';
+
+/* Without the page font the image falls back to another one, which is wider and cuts words off.
+   An empty result means the font could not be reached, and the next export tries again. */
+async function getEmbeddedFontCss() {
+    embeddedFontCss ||= await getFontEmbedCSS(document.body);
+    return embeddedFontCss;
+}
+
+function getImageFileName() {
+    const safeName = currentCurriculumName.replace(/[\\/:*?"<>|]/g, '').trim();
+    return `${safeName || 'Curriculum'} map.png`;
+}
+
+/** A copy, so the selection or trace on screen stays */
+function cloneWithoutHighlights(svgElement) {
+    const clonedSvg = svgElement.cloneNode(true);
+    clearDimming(clonedSvg);
+    clearTrace(clonedSvg);
+    stripInlineVisuals(clonedSvg);
+    // GSAP keeps its scale in this attribute and only clears it on the element it animated
+    clonedSvg.querySelectorAll('.node > rect').forEach((rect) => rect.removeAttribute('transform'));
+    return clonedSvg;
 }
 
 async function exportGraphAsPng(triggerElement) {
     const svgElement = container.querySelector('svg');
-    if (!svgElement) return;
+    // Marked busy instead of disabled, because a disabled button would lose the keyboard focus
+    if (!svgElement || triggerElement.hasAttribute('aria-busy')) return;
 
+    const pixelRatio = Number(pngSizeSelect.value);
+    triggerElement.setAttribute('aria-busy', 'true');
+    if (pixelRatio > 1) flashUiMessage('Making the image. This can take a few seconds.', triggerElement, { durationMs: 60000 });
     try {
-        // Clone first so clearing selection/trace state never touches the live, on-screen graph
-        const clonedSvg = svgElement.cloneNode(true);
-        clearDimming(clonedSvg);
-        clearTrace(clonedSvg);
-
-        if (clonedSvg.classList.contains('custom-engine-svg')) {
-            const styleElement = document.createElementNS('http://www.w3.org/2000/svg', 'style');
-            styleElement.textContent = buildCustomEngineCssText();
-            clonedSvg.insertBefore(styleElement, clonedSvg.firstChild);
-        }
+        const clonedSvg = activeEngine === 'legacy' ? untouchedLegacySvg.cloneNode(true) : cloneWithoutHighlights(svgElement);
+        const styleElement = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+        styleElement.textContent = buildGraphCssText();
+        clonedSvg.appendChild(styleElement);
 
         // viewBox covers the full graph regardless of current zoom/pan (a CSS transform on the container, not the SVG)
         const { width, height } = clonedSvg.viewBox.baseVal;
-        const pngBlob = await toBlob(clonedSvg, { width, height, backgroundColor: '#020617' });
+        const backgroundColor = getComputedStyle(document.documentElement).getPropertyValue('--graph-canvas');
+        const pngBlob = await toBlob(clonedSvg, { width, height, pixelRatio, backgroundColor, fontEmbedCSS: await getEmbeddedFontCss() });
         if (!pngBlob) throw new Error('toBlob returned no image data');
 
         const downloadUrl = URL.createObjectURL(pngBlob);
         const anchor = document.createElement('a');
         anchor.href = downloadUrl;
-        anchor.download = 'portal-parser-graph.png';
+        anchor.download = getImageFileName();
         anchor.click();
         URL.revokeObjectURL(downloadUrl);
+        flashUiMessage('Image ready', triggerElement);
     } catch (error) {
         console.error('PNG export error:', error);
-        flashUiMessage("Couldn't export image. Try again.", triggerElement, { isError: true });
+        // Phones limit how large an image can be
+        const nextStep = pixelRatio > 1 ? 'Choose a smaller PNG size, then try again.' : 'Try again.';
+        flashUiMessage(`Couldn't export image. ${nextStep}`, triggerElement, { isError: true });
+    } finally {
+        triggerElement.removeAttribute('aria-busy');
     }
 }
 
@@ -1640,21 +1955,25 @@ exportPngBtnRail.addEventListener('click', () => exportGraphAsPng(exportPngBtnRa
 
 let isFullView = false;
 
-copyBtn.addEventListener('click', () => {
+const COPY_LABEL = copyBtn.textContent.trim();
+let copyLabelTimeoutId = null;
+
+copyBtn.addEventListener('click', async () => {
     if (!mermaidRawCode) return;
 
-    const textarea = document.createElement('textarea');
-    textarea.value = mermaidRawCode;
-    document.body.appendChild(textarea);
-    textarea.select();
-    document.execCommand('copy');
-    document.body.removeChild(textarea);
+    try {
+        await navigator.clipboard.writeText(mermaidRawCode);
+    } catch (error) {
+        console.error('Copy error:', error);
+        flashUiMessage("Couldn't copy. Allow clipboard access for this site, then try again.", copyBtn, { isError: true });
+        return;
+    }
 
-    const originalLabel = copyBtn.innerText;
-    copyBtn.innerText = 'Copied!';
+    clearTimeout(copyLabelTimeoutId);
+    copyBtn.textContent = 'Copied!';
     copyBtn.classList.add('is-success');
-    setTimeout(() => {
-        copyBtn.innerText = originalLabel;
+    copyLabelTimeoutId = setTimeout(() => {
+        copyBtn.textContent = COPY_LABEL;
         copyBtn.classList.remove('is-success');
     }, 2000);
 });
@@ -1668,7 +1987,7 @@ fullViewBtn.addEventListener('click', () => {
 
     // On mobile the dock would otherwise dominate the screen on first open — start
     // collapsed (small tab, tap to expand) instead. Desktop/laptop keep opening expanded.
-    if (window.matchMedia('(max-width: 720px)').matches) {
+    if (phoneLayout.matches) {
         controlDock.classList.add('is-collapsed');
         dockRevealBtn.classList.remove('is-hidden');
         dockCollapseBtn.setAttribute('aria-expanded', 'false');
@@ -1692,6 +2011,7 @@ fullViewBtn.addEventListener('click', () => {
             }
         );
     }
+    showGraphStart();
 
     gsap.fromTo(wrapper,
         { opacity: 0, scale: 0.96, y: 16 },
@@ -1711,7 +2031,7 @@ function closeFullView() {
     if (!isFullView || isViewTransitioning) return;
 
     isViewTransitioning = true;
-    closeSummaryDock();
+    clearAllHighlights();
 
     gsap.to(wrapper, {
         opacity: 0, scale: 0.97, y: 10,
@@ -1721,9 +2041,11 @@ function closeFullView() {
             setAppState('loaded');
             // Full-view pan writes a CSS transform to the shared container; clear it so the preview isn't displaced
             resetZoom();
-            fitGraphToPreviewViewBox();
+            fitGraphToContent();
             isViewTransitioning = false;
             gsap.set(wrapper, { clearProps: 'opacity,scale,y' });
+            // The focused control was inside the full view and is hidden now
+            fullViewBtn.focus({ preventScroll: true });
         }
     });
 }
@@ -1733,28 +2055,51 @@ function setAppState(state) {
     appShell.dataset.appState = state;
     isFullView = state === 'full-view';
     document.body.classList.toggle('modal-open', state === 'full-view');
+    fitFullViewToVisiblePart();
 }
 
-/* Fits the custom-engine SVG viewBox to the actual node bounds for the preview card.
-   Uses .nodes-layer.getBBox() so padding is tight around rendered content. */
-function fitGraphToPreviewViewBox() {
-    const svgElement = container.querySelector('svg');
+/* The full view takes over the pinch gesture, so on a page that is already zoomed in nobody could zoom
+   back out to reach its buttons. It covers only the part in sight instead. */
+function fitFullViewToVisiblePart() {
+    if (!isFullView) return;
+    const { scale: pageZoom, offsetLeft, offsetTop, width, height } = window.visualViewport;
+    const { clientWidth, clientHeight } = document.documentElement;
+    // Without a zoom, a smaller visible part means the on-screen keyboard is open, and that may cover the view
+    const isZoomedIn = pageZoom > 1.01;
+    const hiddenEdges = {
+        top: offsetTop,
+        right: clientWidth - offsetLeft - width,
+        bottom: clientHeight - offsetTop - height,
+        left: offsetLeft
+    };
+    Object.entries(hiddenEdges).forEach(([edge, size]) => {
+        if (isZoomedIn) document.body.style.setProperty(`--hidden-${edge}`, `${size}px`);
+        else document.body.style.removeProperty(`--hidden-${edge}`);
+    });
+}
+
+window.visualViewport.addEventListener('resize', fitFullViewToVisiblePart);
+window.visualViewport.addEventListener('scroll', fitFullViewToVisiblePart);
+
+/* Fits the Modern graph's SVG to everything drawn in it: subjects, links and Year/Term headers.
+   The preview card, the full view and the PNG export all size themselves from it. */
+function fitGraphToContent() {
+    const svgElement = container.querySelector('.custom-engine-svg');
     if (!svgElement) return;
-    const nodesLayer = svgElement.querySelector('.nodes-layer');
-    if (!nodesLayer) return;
-    const bbox = nodesLayer.getBBox();
+    const bbox = svgElement.getBBox();
     const padding = 40;
-    svgElement.setAttribute('viewBox',
-        `${bbox.x - padding} ${bbox.y - padding} ${bbox.width + padding * 2} ${bbox.height + padding * 2}`
-    );
+    const width = bbox.width + padding * 2;
+    const height = bbox.height + padding * 2;
+    svgElement.setAttribute('viewBox', `${bbox.x - padding} ${bbox.y - padding} ${width} ${height}`);
+    svgElement.setAttribute('width', width);
+    svgElement.setAttribute('height', height);
 }
 
 /* Populates the preview card title bar with curriculum name and graph metrics. */
 function updatePreviewCardMeta() {
-    const svgElement = container.querySelector('svg');
-    const nodeCount = svgElement ? getGraphNodes(svgElement).length : 0;
-    const edgeCount = svgElement ? getGraphEdges(svgElement).length : 0;
-    const meta = `${currentCurriculumName} · ${nodeCount} nodes · ${edgeCount} edges`;
+    const { nodeCount, edgeCount } = countGraphElements();
+    // A curriculum synced by the companion has no name
+    const meta = [currentCurriculumName, `${nodeCount} nodes`, `${edgeCount} edges`].filter(Boolean).join(' · ');
     previewCardTitle.textContent = meta;
     previewCardTitle.setAttribute('title', meta);
 }
@@ -1804,7 +2149,10 @@ resetBtn.addEventListener('click', () => {
         isViewTransitioning = false;
     }
 
+    latestRenderId += 1; // a Legacy render still in progress must not draw over the empty page
+    const resetRenderId = latestRenderId;
     closeSummaryDock();
+    clearUploadError();
 
     // Preview card retreats first (mirrors closeFullView's exit language), then the
     // header/dropzone/preset cluster settles back into its centered empty-state position.
@@ -1813,6 +2161,9 @@ resetBtn.addEventListener('click', () => {
         duration: 0.32,
         ease: 'cubic-bezier(0.4, 0, 0.6, 1)',
         onComplete: () => {
+            gsap.set(wrapper, { clearProps: 'opacity,scale,y,transform' });
+            if (resetRenderId !== latestRenderId) return; // another curriculum was loaded meanwhile
+
             const beforeTop = emptyStage.getBoundingClientRect().top;
             setAppState('empty');
             animateResetEntry(beforeTop);
@@ -1825,13 +2176,9 @@ resetBtn.addEventListener('click', () => {
             didPan = false;
             selectedNodeId = null;
             tracedNodeId = null;
-            draggingNode = null;
-            didDragNode = false;
-            dragStart = null;
-            cancelLongPress();
+            abandonNodeDrag();
             resetGraphState();
             wrapper.classList.remove('is-panning');
-            gsap.set(wrapper, { clearProps: 'opacity,scale,y,transform' });
             resetZoom();
         }
     });
@@ -1882,8 +2229,11 @@ function showKeyNavHint(choices, directionLabel, direction) {
     choices.forEach(({ code, title }, index) => {
         const item = document.createElement('li');
         item.className = 'key-nav-hint__item';
-        const displayText = title ? `${code} — ${title}` : code;
-        item.innerHTML = `<span class="key-nav-hint__key">${index + 1}</span>${displayText}`;
+        const keyLabel = document.createElement('span');
+        keyLabel.className = 'key-nav-hint__key';
+        keyLabel.textContent = String(index + 1);
+        // Titles come from the uploaded file, so they are added as text, never as markup
+        item.append(keyLabel, title ? `${code} — ${title}` : code);
         item.addEventListener('click', () => navigateToChoice(index));
         list.appendChild(item);
     });
@@ -1900,7 +2250,7 @@ function showKeyNavHint(choices, directionLabel, direction) {
         // Water-droplet spawn — two-stage morph (overshoot to 60% scale, settle to full size)
         gsap.timeline()
             .to(keyNavHint, { opacity: 1, scale: 0.6, y: -4, borderRadius: '38%', duration: 0.24, ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' })
-            .to(keyNavHint, { scale: 1, y: 0, borderRadius: '28px', duration: 0.36, ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
+            .to(keyNavHint, { scale: 1, y: 0, borderRadius: '16px', duration: 0.36, ease: 'cubic-bezier(0.34, 1.56, 0.64, 1)' });
         gsap.fromTo(items,
             { opacity: 0, y: 8 },
             { opacity: 1, y: 0, duration: 0.32, ease: 'cubic-bezier(0.25, 1, 0.3, 1)', stagger: 0.05, delay: 0.18 }
@@ -1956,35 +2306,35 @@ function navigateToChoice(choiceIndex) {
  *   right nav → offset left   (shows the previously selected node to the left)
  */
 const KEY_NAV_PAN_OFFSET_PX = 120;
+const SEARCH_MIN_SCALE = 0.8; // a subject found by search has to be readable, not only in sight
 
-function panToNodeByCode(courseCode, direction) {
-    const svgElement = container.querySelector('svg');
-    const nodeElement = svgElement?.querySelector(`[data-course-code="${courseCode}"]`);
+function panToNodeByCode(courseCode, direction = null) {
+    const nodeElement = getGraphNodes(container.querySelector('svg'))
+        .find((candidate) => extractCourseCodeFromNodeElement(candidate) === courseCode);
     if (!nodeElement) return;
 
-    const nodeRect = nodeElement.getBoundingClientRect();
-    const wrapperRect = wrapper.getBoundingClientRect();
+    const graphBox = getGraphBox();
+    const subject = getSubjectBox(nodeElement);
+    const graphX = graphBox.left + subject.left + subject.width / 2;
+    const graphY = graphBox.top + subject.top + subject.height / 2;
 
-    const nodeCenterX = nodeRect.left + nodeRect.width / 2;
-    const nodeCenterY = nodeRect.top + nodeRect.height / 2;
-    const wrapperCenterX = wrapperRect.left + wrapperRect.width / 2;
-    const wrapperCenterY = wrapperRect.top + wrapperRect.height / 2;
-
-    const lateralOffset = direction === 'left' ? KEY_NAV_PAN_OFFSET_PX : -KEY_NAV_PAN_OFFSET_PX;
-    const targetPointX = pointX + (wrapperCenterX - nodeCenterX) + lateralOffset;
-    const targetPointY = pointY + (wrapperCenterY - nodeCenterY);
+    const lateralOffset = { left: KEY_NAV_PAN_OFFSET_PX, right: -KEY_NAV_PAN_OFFSET_PX }[direction] ?? 0;
+    const targetScale = direction ? scale : Math.max(scale, SEARCH_MIN_SCALE);
 
     // Tween a proxy so we can read interpolated values each frame and feed setTransform
-    const proxy = { x: pointX, y: pointY };
-    gsap.to(proxy, {
-        x: targetPointX,
-        y: targetPointY,
+    const proxy = { x: pointX, y: pointY, scale };
+    glideTween?.kill();
+    glideTween = gsap.to(proxy, {
+        x: container.clientWidth / 2 - graphX * targetScale + lateralOffset,
+        y: container.clientHeight / 2 - graphY * targetScale,
+        scale: targetScale,
         duration: 0.45,
         ease: 'power2.out',
         onUpdate() {
             pointX = proxy.x;
             pointY = proxy.y;
-            setTransform();
+            scale = proxy.scale;
+            drawTransform();
         }
     });
 }
@@ -2042,6 +2392,119 @@ document.addEventListener('keydown', (e) => {
         }
     }
 });
+
+/* Subject search */
+const subjectSearch = document.getElementById('subject-search');
+const subjectSearchInput = document.getElementById('subject-search-input');
+const subjectSearchList = document.getElementById('subject-search-list');
+
+let matchingCodes = [];
+let activeMatchIndex = 0;
+
+/** Matches the code with or without spaces, or every typed word in any order. Codes that start with the text come first. */
+function findSubjects(searchText) {
+    const words = searchText.toUpperCase().split(/\s+/).filter(Boolean);
+    if (words.length === 0) return [];
+    const codeText = words.join('');
+    const matches = [...getAdjacencyGraph().keys()].filter((courseCode) => {
+        const label = getCourseDisplayLabel(courseCode).toUpperCase();
+        return courseCode.includes(codeText) || words.every((word) => label.includes(word));
+    });
+    const startsWithText = (courseCode) => courseCode.startsWith(codeText);
+    return [...matches.filter(startsWithText), ...matches.filter((courseCode) => !startsWithText(courseCode))];
+}
+
+function setActiveMatch(index) {
+    activeMatchIndex = (index + matchingCodes.length) % matchingCodes.length;
+    const optionElements = subjectSearchList.querySelectorAll('.subject-search__option');
+    optionElements.forEach((optionElement, optionIndex) => {
+        optionElement.classList.toggle('is-active', optionIndex === activeMatchIndex);
+        optionElement.setAttribute('aria-selected', String(optionIndex === activeMatchIndex));
+    });
+    subjectSearchInput.setAttribute('aria-activedescendant', optionElements[activeMatchIndex].id);
+    optionElements[activeMatchIndex].scrollIntoView({ block: 'nearest' });
+}
+
+function buildMatchOption(courseCode, index) {
+    const optionElement = document.createElement('li');
+    optionElement.id = `subject-search-option-${index}`;
+    optionElement.className = 'subject-search__option';
+    optionElement.setAttribute('role', 'option');
+    // Titles come from the uploaded file, so they are added as text, never as markup
+    const codeElement = document.createElement('strong');
+    codeElement.textContent = courseCode;
+    optionElement.append(codeElement, getCourseTitleMap().get(courseCode) ?? '');
+    optionElement.addEventListener('click', () => goToSubject(courseCode));
+    return optionElement;
+}
+
+function showSearchMatches() {
+    const hasText = subjectSearchInput.value.trim() !== '';
+    matchingCodes = findSubjects(subjectSearchInput.value);
+    subjectSearchList.replaceChildren(...matchingCodes.map(buildMatchOption));
+    subjectSearchList.classList.toggle('is-hidden', !hasText);
+    subjectSearchInput.setAttribute('aria-expanded', String(hasText));
+
+    if (matchingCodes.length > 0) {
+        setActiveMatch(0);
+        return;
+    }
+    subjectSearchInput.removeAttribute('aria-activedescendant');
+    if (!hasText) return;
+    const emptyElement = document.createElement('li');
+    emptyElement.className = 'subject-search__empty';
+    emptyElement.setAttribute('role', 'option');
+    emptyElement.setAttribute('aria-disabled', 'true');
+    emptyElement.textContent = 'No subject found. Try its code or a word from its title.';
+    messageAnnouncer.textContent = emptyElement.textContent;
+    subjectSearchList.append(emptyElement);
+}
+
+function hideSearchMatches() {
+    subjectSearchList.classList.add('is-hidden');
+    subjectSearchInput.setAttribute('aria-expanded', 'false');
+    subjectSearchInput.removeAttribute('aria-activedescendant');
+}
+
+function goToSubject(courseCode) {
+    subjectSearchInput.value = '';
+    subjectSearchInput.blur(); // gives the arrow keys back to the graph and closes a phone's keyboard
+    hideKeyNavHint();
+    uncoverGraphOnPhone();
+    panToNodeByCode(courseCode);
+    if (selectedNodeId !== courseCode) selectNode(courseCode);
+}
+
+subjectSearchInput.addEventListener('input', showSearchMatches);
+subjectSearchInput.addEventListener('focus', showSearchMatches);
+subjectSearchInput.addEventListener('blur', hideSearchMatches);
+// A press on the list must not take the focus, or the list would close before the click
+subjectSearchList.addEventListener('mousedown', (event) => event.preventDefault());
+// The graph's own press handler keeps the focus where it is, so the field gives it up here
+document.addEventListener('pointerdown', (event) => {
+    if (!subjectSearch.contains(event.target)) subjectSearchInput.blur();
+});
+
+subjectSearchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && subjectSearchInput.value === '') return; // closes the full view as usual
+    event.stopPropagation(); // the graph uses the arrow and number keys too
+
+    if (event.key === 'Escape') {
+        event.preventDefault();
+        subjectSearchInput.value = '';
+        showSearchMatches();
+    } else if (event.key === 'Enter' && matchingCodes.length > 0) {
+        goToSubject(matchingCodes[activeMatchIndex]);
+    } else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && matchingCodes.length > 0) {
+        event.preventDefault();
+        setActiveMatch(activeMatchIndex + (event.key === 'ArrowDown' ? 1 : -1));
+    }
+});
+
+/* The selection animation writes the current theme's colors inline, so it is replayed for a new theme */
+new MutationObserver(() => {
+    if (selectedNodeId) playSelectionAnimation(selectedNodeId);
+}).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
 /* 15. Initialization */
 buildPresetButtons();
