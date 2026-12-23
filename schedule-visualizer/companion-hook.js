@@ -11,13 +11,13 @@
  * for this case, the schedule-visualizer is the PING.
  */
 import {
+    commitSavedSchedules,
     savedSchedules,
     normalizeSchedulePayload,
     renderSavedSchedulesList,
     renderSchedule,
     setStatus,
     updateClasses,
-    updateActiveScheduleId,
     setPendingFullLoad
 } from './script.js';
 
@@ -161,7 +161,7 @@ let lastCompanionPayload = null;
 
 // Main bridge listener for cross-window messages from the extension's content script
 window.addEventListener('message', (event) => {
-    if (event.source !== window) return;
+    if (event.source !== window || !event.data) return;
 
     if (event.data.type === 'WEB_TOOLS_HEARTBEAT_RESPONSE') {
         if (companionHandshakeTimeout) {
@@ -192,14 +192,8 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         normalized.id = payload.id || (isManual ? MANUAL_EXTRACT_ID : LIVE_SYNC_ID);
         normalized.isLiveSync = true;
 
-        const existingIndex = savedSchedules.findIndex((s) => s.id === normalized.id);
-        if (existingIndex !== -1) {
-            savedSchedules[existingIndex] = normalized;
-        } else {
-            savedSchedules.unshift(normalized);
-        }
-
-        updateActiveScheduleId(normalized.id);
+        // Stored right away, because the list promises that its schedules survive a reload
+        const isStored = commitSavedSchedules([normalized, ...savedSchedules.filter((s) => s.id !== normalized.id)], normalized.id);
         updateClasses(normalized.blocks.map((b) => ({ ...b })));
 
         renderSavedSchedulesList(lastCompanionPayload);
@@ -209,7 +203,7 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         const statusMsg = isManual ? 'SAF Data Extracted!' : 'Auto Plotter Synced from OSES!';
         
         // Direct Schedule Status Update (The "Schedule Itself")
-        if (managerStatusEl) {
+        if (managerStatusEl && isStored) {
             managerStatusEl.className = 'status-text tone-success';
             managerStatusEl.innerText = statusMsg;
         }

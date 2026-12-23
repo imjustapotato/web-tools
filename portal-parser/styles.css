@@ -715,7 +715,8 @@ body {
 
 .btn-preset-icon {
     display: inline-block;
-    vertical-align: middle;
+    /* "middle" centers on lowercase letters, which leaves icons low beside capitals */
+    vertical-align: -2px;
     margin-right: 0.35rem;
     font-size: 1em;
 }

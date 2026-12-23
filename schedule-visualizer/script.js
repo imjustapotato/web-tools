@@ -7,9 +7,11 @@
  */
 
 import '@iconify/iconify';
-import { exportScheduleAsPng } from './export/export-png.js';
+import { createExportView } from './export/export-view.js';
 import { SUBJECT_CATALOG } from './subjects.js';
 import * as anim from './anim.js';
+import { splitCourseName } from './course-name.js';
+import { DEFAULT_BLOCK_COLOR, applyBlockColor, createColorPicker, normalizeBlockColor } from './block-colors.js';
 
 /* 1. Global State & App Constants */
 const SNAPSHOTS_STORAGE_KEY = 'feu_snapshots';
@@ -25,7 +27,7 @@ export const getUniqueSubjectCount = (blocksArray) => {
     if (!Array.isArray(blocksArray)) return 0;
     const unique = new Set();
     blocksArray.forEach(block => {
-        let code = block.name ? block.name.split(' - ')[0] : "";
+        let code = block.name ? splitCourseName(block.name).code : "";
         if (code) {
             unique.add(code.trim().replace(/L$/i, ''));
         }
@@ -46,27 +48,45 @@ export function setPendingFullLoad(value) {
 /* 2. Storage Health & Persistence */
 const storageFill = document.getElementById('storage-health-fill');
 const storageText = document.getElementById('storage-health-text');
-/* Storage Health Indicator */
-function syncSnapshotsToStorage() {
+const storageSection = document.getElementById('storage-section');
+const STORAGE_WARNING_PERCENT = 80;
+
+/* Returns false when the browser refuses the write, which in practice means its storage is full. */
+function writeToStorage(key, value) {
     try {
-        localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(savedSchedules));
-        if (activeScheduleId) {
-            localStorage.setItem(ACTIVE_ID_STORAGE_KEY, activeScheduleId);
-        } else {
-            localStorage.removeItem(ACTIVE_ID_STORAGE_KEY);
-        }
-        updateStorageHealth();
-    } catch (err) {
-        console.error('Failed to sync snapshots to localStorage:', err);
-        setStatus('Storage is full! Please export and delete some schedules.', 'error');
+        localStorage.setItem(key, value);
+        return true;
+    } catch (error) {
+        console.error('Failed to write to localStorage:', error);
+        setStatus('Storage is full. Download your schedules, then delete some to free up space.', 'error');
+        return false;
     }
 }
 
+/* Stores the new list before the page starts using it, so the list never shows a schedule that was not saved. */
+export function commitSavedSchedules(nextSchedules, nextActiveId) {
+    if (!writeToStorage(SNAPSHOTS_STORAGE_KEY, JSON.stringify(nextSchedules))) {
+        return false;
+    }
+
+    savedSchedules = nextSchedules;
+    activeScheduleId = nextActiveId;
+    if (activeScheduleId) {
+        writeToStorage(ACTIVE_ID_STORAGE_KEY, activeScheduleId);
+    } else {
+        localStorage.removeItem(ACTIVE_ID_STORAGE_KEY);
+    }
+    updateStorageHealth();
+    return true;
+}
+
+/* Storage Health Indicator */
 function updateStorageHealth() {
     const usage = calculateStorageUsage();
     
     if (storageFill) storageFill.style.width = `${usage.percentage}%`;
     if (storageText) storageText.innerText = `${usage.percentage}% Used`;
+    storageSection.classList.toggle('is-nearly-full', Number(usage.percentage) >= STORAGE_WARNING_PERCENT);
 
     // Dispatch an event so other components can react
     window.dispatchEvent(new CustomEvent('storage-health-update', { detail: usage }));
@@ -74,8 +94,11 @@ function updateStorageHealth() {
 
 /* 3. Color Logic & UI Feedback */
 const colorPicker = document.getElementById('color-picker');
-const colorBtns = document.querySelectorAll('.color-btn');
-let selectedColor = 'bg-emerald-600';
+let selectedColor = DEFAULT_BLOCK_COLOR;
+const sidebarColorPicker = createColorPicker(colorPicker, (color, swatch, isDragging) => {
+    selectedColor = color;
+    anim.animateColorSelectorTo(swatch, colorPicker, isDragging);
+});
 
 const toastStack = document.getElementById('toast-stack');
 const managerStatus = document.getElementById('manager-status');
@@ -104,7 +127,8 @@ function calculateStorageUsage() {
 function setupButtonFeedbackDelegation() {
     document.addEventListener('click', (event) => {
         const targetButton = event.target.closest('.btn, .manager-btn, .color-btn, .block-action-btn, .remove-secondary-day-btn, .schedule-block');
-        if (targetButton) {
+        // Swatches in the plot form have their own pick animation, which this one would cut short
+        if (targetButton && !colorPicker.contains(targetButton)) {
             anim.animatePressFeedback(targetButton);
         }
     });
@@ -112,11 +136,6 @@ function setupButtonFeedbackDelegation() {
 
 function createIconMarkup(iconName) {
     return `<span class="iconify label-icon" data-icon="${iconName}" aria-hidden="true"></span>`;
-}
-
-function getRingClass(colorClass) {
-    const hue = String(colorClass || '').replace(/^bg-/, '').replace(/-\d+$/, '');
-    return hue ? `ring-${hue}-400` : 'ring-emerald-400';
 }
 
 function initColorSelectorHighlight() {
@@ -129,23 +148,8 @@ function initColorSelectorHighlight() {
     colorPicker.appendChild(highlight);
 }
 
-function syncColorButtons(selectedBtn = null) {
-    const activeButton = selectedBtn || document.querySelector(`.color-btn[data-color="${selectedColor}"]`);
-
-    colorBtns.forEach((btn) => {
-        btn.classList.remove('ring-2', 'ring-offset-2', 'ring-offset-slate-800');
-        btn.classList.add('opacity-50');
-        btn.className = btn.className.replace(/\bring-[a-z-]+-400\b/g, '');
-    });
-
-    if (!activeButton) {
-        return;
-    }
-
-    selectedColor = activeButton.dataset.color || selectedColor;
-    activeButton.classList.remove('opacity-50');
-    activeButton.classList.add('ring-2', 'ring-offset-2', 'ring-offset-slate-800', getRingClass(selectedColor));
-    anim.animateColorSelectorTo(activeButton, colorPicker);
+function syncColorButtons(immediate = false) {
+    anim.animateColorSelectorTo(sidebarColorPicker.select(selectedColor), colorPicker, immediate);
 }
 
 /* Populates course search */
@@ -262,7 +266,9 @@ function openMessageDialog({
     }
 
     if (activeMessageDialog) {
-        closeMessageDialog(mode === 'prompt' ? null : false);
+        // The new dialog takes over the same elements, so the old one is answered without closing them
+        document.removeEventListener('keydown', activeMessageKeydownHandler);
+        activeMessageDialog.resolve(activeMessageDialog.mode === 'prompt' ? null : false);
     }
 
     return new Promise((resolve) => {
@@ -283,7 +289,8 @@ function openMessageDialog({
         window.requestAnimationFrame(() => focusTarget.focus());
 
         activeMessageKeydownHandler = (event) => {
-            if (event.key === 'Enter' && mode !== 'alert' && document.activeElement !== messageModalInput) {
+            // Inside the dialog, Enter already belongs to the focused button or field
+            if (event.key === 'Enter' && mode !== 'alert' && !messageModalCard.contains(document.activeElement)) {
                 event.preventDefault();
                 closeMessageDialog(mode === 'prompt' ? messageModalInput.value : true);
             }
@@ -336,18 +343,22 @@ function hasAcknowledgedMobileWarning() {
     return localStorage.getItem(MOBILE_WARNING_ACK_KEY) === '1';
 }
 
-/* 5. Mobile Layout & Preview Management */
+/* 5. Views, Mobile Layout & Preview Management */
 const MOBILE_WARNING_ACK_KEY = 'feu_mobile_warning_ack';
 const appContent = document.querySelector('.app-content');
 const mobileWarning = document.getElementById('mobile-warning');
 const mobileWarningAckBtn = document.getElementById('mobile-warning-ack-btn');
-const mobileToggleViewBtn = document.getElementById('mobile-toggle-view-btn');
+const sidebarPanel = document.querySelector('.sidebar-panel');
+const viewTabs = document.querySelectorAll('.view-tab');
+const toolPanels = document.querySelectorAll('.tool-panel');
 const mobilePreviewModal = document.getElementById('mobile-preview-modal');
 const mobilePreviewCard = mobilePreviewModal?.querySelector('.mobile-preview-card');
 const mobilePreviewCloseBtn = document.getElementById('mobile-preview-close-btn');
 const mobilePreviewContainer = document.getElementById('mobile-preview-container');
 
-let mobileViewMode = 'plotter';
+let currentTool = 'plot';
+let isTimetableOpen = false;
+const viewScrollPositions = {};
 
 /* Mobile layout management */
 function syncMobileWarningVisibility() {
@@ -359,28 +370,51 @@ function syncMobileWarningVisibility() {
     mobileWarning.classList.toggle('hidden', !shouldShow);
 }
 
-function setMobileViewMode(mode) {
-    if (!appContent) {
+/* The timetable is only a view of its own on phones; wider screens always show it beside the tools. */
+function getCurrentView() {
+    return isTimetableOpen && isMobileViewport() ? 'timetable' : currentTool;
+}
+
+function syncViewState() {
+    const currentView = getCurrentView();
+    appContent.dataset.view = currentView;
+    toolPanels.forEach((panel) => {
+        panel.hidden = panel.dataset.tool !== currentTool;
+    });
+    viewTabs.forEach((tab) => {
+        tab.setAttribute('aria-current', String(tab.dataset.view === currentView));
+    });
+    exportView.setOpen(currentView === 'export');
+    // The selection ring is placed by measuring, which only works while the swatches are visible
+    if (currentView === 'plot') {
+        syncColorButtons(true);
+    }
+}
+
+/* On phones the page, the export options and the timetable each scroll on their own. */
+function getScrollArea(view) {
+    if (!isMobileViewport() || view === 'export') {
+        return sidebarPanel;
+    }
+    return view === 'timetable' ? timetableExportArea : document.scrollingElement;
+}
+
+/* Switching views resets their scroll areas, so each view's position is kept for the way back. */
+function showView(view) {
+    const previousView = getCurrentView();
+    if (view === previousView) {
         return;
     }
 
-    if (!isMobileViewport()) {
-        appContent.classList.remove('mobile-plotter-mode', 'mobile-timetable-mode');
-        return;
+    const { scrollTop, scrollLeft } = getScrollArea(previousView);
+    viewScrollPositions[previousView] = { scrollTop, scrollLeft };
+    isTimetableOpen = view === 'timetable';
+    if (!isTimetableOpen) {
+        currentTool = view;
     }
-
-    mobileViewMode = mode === 'timetable' ? 'timetable' : 'plotter';
-    appContent.classList.toggle('mobile-plotter-mode', mobileViewMode === 'plotter');
-    appContent.classList.toggle('mobile-timetable-mode', mobileViewMode === 'timetable');
-
-    if (mobileToggleViewBtn) {
-        mobileToggleViewBtn.innerHTML = mobileViewMode === 'plotter'
-            ? '<span class="iconify btn-icon" data-icon="mdi:view-dashboard-outline" aria-hidden="true"></span>Show Timetable'
-            : '<span class="iconify btn-icon" data-icon="mdi:form-select" aria-hidden="true"></span>Show Plotter';
-        if (window.Iconify && typeof window.Iconify.scan === 'function') {
-            window.Iconify.scan(mobileToggleViewBtn);
-        }
-    }
+    syncViewState();
+    document.scrollingElement.scrollTop = 0;
+    Object.assign(getScrollArea(view), viewScrollPositions[view] || { scrollTop: 0, scrollLeft: 0 });
 }
 
 function closeMobileFullPreview() {
@@ -428,17 +462,15 @@ function syncMobileLayoutState() {
 
     if (!isMobileViewport()) {
         closeMobileFullPreview();
-        setMobileViewMode('plotter');
-        return;
     }
-
-    setMobileViewMode(mobileViewMode);
+    syncViewState();
 }
 
 /* 6. Timetable Rendering Core */
 const container = document.getElementById('blocks-container');
 const timeAxis = document.getElementById('time-axis');
 const countDisplay = document.getElementById('class-count');
+const mobileCountDisplay = document.getElementById('mobile-class-count');
 const timetableExportArea = document.getElementById('timetable-export-area');
 const timetableCanvasEl = timetableExportArea?.querySelector('.timetable-canvas');
 
@@ -463,42 +495,32 @@ function applyLiveTimetableMetrics() {
 
 /* File imports */
 function wireDropImport() {
-    if (!jsonDropZone) {
-        return;
-    }
+    const isDraggingFiles = (event) => event.dataTransfer?.types.includes('Files');
 
-    ['dragover', 'drop'].forEach((eventName) => {
-        document.addEventListener(eventName, (event) => {
-            if (!jsonDropZone.contains(event.target)) {
-                event.preventDefault();
-            }
-        });
-    });
-
-    const dragEvents = ['dragenter', 'dragover'];
-    dragEvents.forEach((eventName) => {
-        jsonDropZone.addEventListener(eventName, (event) => {
+    document.addEventListener('dragover', (event) => {
+        if (isDraggingFiles(event)) {
             event.preventDefault();
-            event.stopPropagation();
-            jsonDropZone.classList.add('drag-active');
-        });
+            jsonDropZone.classList.add('is-visible');
+        }
     });
 
-    ['dragleave', 'drop'].forEach((eventName) => {
-        jsonDropZone.addEventListener(eventName, (event) => {
-            event.preventDefault();
-            event.stopPropagation();
-            jsonDropZone.classList.remove('drag-active');
-        });
+    // No related target means the pointer left the window, not just one element
+    document.addEventListener('dragleave', (event) => {
+        if (!event.relatedTarget) {
+            jsonDropZone.classList.remove('is-visible');
+        }
     });
 
-    jsonDropZone.addEventListener('drop', async (event) => {
-        const droppedFiles = normalizeDroppedFiles(event.dataTransfer?.files || []);
-        if (droppedFiles.length === 0) {
-            setStatus('Drop one or more .json schedule files.', 'error');
+    // The pointer is silent during a drag, so if it moves, the drag ended without telling the page
+    document.addEventListener('pointermove', () => jsonDropZone.classList.remove('is-visible'));
+
+    document.addEventListener('drop', async (event) => {
+        jsonDropZone.classList.remove('is-visible');
+        if (!isDraggingFiles(event)) {
             return;
         }
-        await importScheduleFiles(droppedFiles);
+        event.preventDefault();
+        await importScheduleFiles(event.dataTransfer.files);
     });
 }
 
@@ -520,12 +542,13 @@ function getActiveSchedule() {
     return savedSchedules.find((s) => s.id === activeScheduleId) || null;
 }
 
+/* Plotted classes are only at risk when no saved schedule already holds them. */
 function hasUnsavedChanges() {
-    const active = getActiveSchedule();
-    if (!active) {
-        return classes.length > 0;
+    if (classes.length === 0) {
+        return false;
     }
-    return JSON.stringify(classes) !== JSON.stringify(active.blocks);
+    const plottedBlocks = JSON.stringify(classes);
+    return !savedSchedules.some((schedule) => JSON.stringify(schedule.blocks) === plottedBlocks);
 }
 
 function syncActionStates() {
@@ -536,7 +559,7 @@ function syncActionStates() {
     downloadSelectedBtn.disabled = !hasSelection;
     deleteSelectedBtn.disabled = !hasSelection;
     saveSnapshotBtn.disabled = !hasPlotted;
-    exportPngBtn.disabled = !hasPlotted;
+    unsavedMarker.hidden = !hasUnsavedChanges();
 }
 
 /* 7. Plotter Form Logic */
@@ -562,6 +585,7 @@ const DAY_OPTIONS = [
 const savedSchedulesList = document.getElementById('saved-schedules-list');
 const scheduleNameInput = document.getElementById('schedule-name');
 const saveSnapshotBtn = document.getElementById('save-snapshot-btn');
+const unsavedMarker = document.getElementById('unsaved-marker');
 const importJsonBtn = document.getElementById('import-json-btn');
 const jsonFileInput = document.getElementById('json-file-input');
 const jsonDropZone = document.getElementById('json-drop-zone');
@@ -653,7 +677,7 @@ export function renderSavedSchedulesList(companionPayload = null, newIdToAnimate
             if (btn.dataset.contentKey !== contentKey) {
                 btn.innerHTML = `
                     <div class="saved-item-row">
-                        <span class="saved-item-name">${createIconMarkup(icon)}${nameLabel}</span>
+                        <span class="saved-item-name">${createIconMarkup(icon)}${escapeHtml(nameLabel)}</span>
                         <span class="saved-item-meta">${blockCountLabel}</span>
                     </div>
                     <div class="saved-item-updated">${updatedLabel}</div>
@@ -689,7 +713,7 @@ export function renderSavedSchedulesList(companionPayload = null, newIdToAnimate
         
         button.innerHTML = `
             <div class="saved-item-row">
-                <span class="saved-item-name">${createIconMarkup(icon)}${nameLabel}</span>
+                <span class="saved-item-name">${createIconMarkup(icon)}${escapeHtml(nameLabel)}</span>
                 <span class="saved-item-meta">${blockCountLabel}</span>
             </div>
             <div class="saved-item-updated">${updatedLabel}</div>
@@ -702,9 +726,10 @@ export function renderSavedSchedulesList(companionPayload = null, newIdToAnimate
         anim.bindInteractivePress?.(button);
         
         button.addEventListener('click', () => {
-            activeScheduleId = schedule.id;
+            // Rows are reused when the order changes, so the row knows its schedule and this closure may not
+            activeScheduleId = button.dataset.id;
             anim.animatePressFeedback?.(button); // trigger press animation
-            renderSavedSchedulesList(companionPayload); // this will now fast-patch
+            renderSavedSchedulesList(); // this will now fast-patch
             syncActionStates();
         });
         
@@ -720,12 +745,6 @@ export function renderSavedSchedulesList(companionPayload = null, newIdToAnimate
     syncActionStates();
     updateStorageHealth();
 }
-
-colorBtns.forEach((btn) => {
-    btn.addEventListener('click', (event) => {
-        syncColorButtons(event.currentTarget);
-    });
-});
 
 function isValidTime(value) {
     return /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/.test(value);
@@ -743,7 +762,7 @@ function sanitizeBlock(block) {
         end: String(block.end || '').trim(),
         room: String(block.room || '').trim(),
         section: String(block.section || '').trim(),
-        color: String(block.color || 'bg-emerald-600').trim()
+        color: normalizeBlockColor(block.color)
     };
 
     if (!normalized.name) {
@@ -908,36 +927,12 @@ const editCourseSection = document.getElementById('edit-course-section');
 const editExtendRelated = document.getElementById('edit-extend-related');
 const editCancelBtn = document.getElementById('edit-cancel-btn');
 
-const editColorPicker = document.getElementById('edit-color-picker');
-const editColorBtns = editColorPicker?.querySelectorAll('.color-btn') || [];
-
 let editingIndex = null;
-let editSelectedColor = 'bg-blue-600';
-let editExtendRelatedState = localStorage.getItem(EDIT_EXTEND_RELATED_KEY) === '1';
-
-function syncEditColorButtons(selectedBtn = null) {
-    const activeButton = selectedBtn || Array.from(editColorBtns).find(btn => btn.dataset.color === editSelectedColor);
-
-    editColorBtns.forEach((btn) => {
-        btn.classList.remove('ring-2', 'ring-offset-2', 'ring-offset-slate-800');
-        btn.classList.add('opacity-50');
-        btn.className = btn.className.replace(/\bring-[a-z-]+-400\b/g, '');
-    });
-
-    if (!activeButton) {
-        return;
-    }
-
-    editSelectedColor = activeButton.dataset.color || editSelectedColor;
-    activeButton.classList.remove('opacity-50');
-    activeButton.classList.add('ring-2', 'ring-offset-2', 'ring-offset-slate-800', getRingClass(editSelectedColor));
-}
-
-editColorBtns.forEach((btn) => {
-    btn.addEventListener('click', (event) => {
-        syncEditColorButtons(event.currentTarget);
-    });
+let editSelectedColor = DEFAULT_BLOCK_COLOR;
+const editColorPicker = createColorPicker(document.getElementById('edit-color-picker'), (color) => {
+    editSelectedColor = color;
 });
+let editExtendRelatedState = localStorage.getItem(EDIT_EXTEND_RELATED_KEY) === '1';
 
 /* Opens class block editor. */
 function openEditModal(index) {
@@ -954,8 +949,8 @@ function openEditModal(index) {
     editCourseRoom.value = target.room || '';
     editCourseSection.value = target.section || '';
 
-    editSelectedColor = target.color || 'bg-blue-600';
-    syncEditColorButtons();
+    editSelectedColor = normalizeBlockColor(target.color);
+    editColorPicker.select(editSelectedColor);
 
     setEditExtendRelatedState(editExtendRelatedState);
     anim.animateModalIn(editModal, editModalCard);
@@ -990,7 +985,7 @@ export function normalizeSchedulePayload(payload, fallbackName = '') {
         createdAt: Number(payload.createdAt) || now,
         updatedAt: Number(payload.updatedAt) || now,
         meta: {
-            defaultColor: String(payload.meta?.defaultColor || 'bg-emerald-600')
+            defaultColor: normalizeBlockColor(payload.meta?.defaultColor)
         }
     };
 }
@@ -1026,9 +1021,9 @@ function saveSnapshot() {
         }
     };
 
-    savedSchedules.unshift(schedule);
-    activeScheduleId = schedule.id;
-    syncSnapshotsToStorage();
+    if (!commitSavedSchedules([schedule, ...savedSchedules], schedule.id)) {
+        return;
+    }
     renderSavedSchedulesList(null, schedule.id);
 
     setStatus(`Saved ${snapshotName} to Local Library.`, 'success');
@@ -1050,7 +1045,7 @@ function downloadSelectedSchedule() {
     };
     
     triggerDownload(`${safeName}-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
-    setStatus(`Exported ${schedule.name} as JSON.`, 'success');
+    setStatus(`Downloaded ${schedule.name}.`, 'success');
 }
 
 async function loadSelectedSchedule() {
@@ -1068,7 +1063,7 @@ async function loadSelectedSchedule() {
     }
 
     classes = selected.blocks.map((b) => ({ ...b }));
-    selectedColor = selected.meta?.defaultColor || selectedColor;
+    selectedColor = normalizeBlockColor(selected.meta?.defaultColor || selectedColor);
     syncColorButtons();
     pendingFullLoad = true;
     renderSchedule();
@@ -1086,10 +1081,15 @@ function overwriteSelectedSchedule() {
         return;
     }
 
-    selected.blocks = classes.map((c) => ({ ...c }));
-    selected.updatedAt = Date.now();
-    selected.meta = { defaultColor: selectedColor };
-    syncSnapshotsToStorage();
+    const updated = {
+        ...selected,
+        blocks: classes.map((c) => ({ ...c })),
+        updatedAt: Date.now(),
+        meta: { defaultColor: selectedColor }
+    };
+    if (!commitSavedSchedules(savedSchedules.map((s) => (s === selected ? updated : s)), updated.id)) {
+        return;
+    }
     renderSavedSchedulesList();
 
     setStatus(`Overwrote ${selected.name}.`, 'success');
@@ -1106,12 +1106,11 @@ async function deleteSelectedSchedule() {
         return;
     }
 
-    const itemEl = savedSchedulesList.querySelector(`button[data-id="${selected.id}"]`)?.closest('li');
+    const itemEl = savedSchedulesList.querySelector(`button[data-id="${CSS.escape(selected.id)}"]`)?.closest('li');
     
     const performDeletion = () => {
-        savedSchedules = savedSchedules.filter((s) => s.id !== selected.id);
-        activeScheduleId = savedSchedules[0]?.id || null;
-        syncSnapshotsToStorage();
+        const remaining = savedSchedules.filter((s) => s.id !== selected.id);
+        commitSavedSchedules(remaining, remaining[0]?.id || null);
         renderSavedSchedulesList();
         setStatus(`Deleted ${selected.name} from saved list.`, 'success');
     };
@@ -1136,106 +1135,61 @@ function generateSmartName(baseName) {
 }
 
 async function importScheduleFiles(fileList) {
-    if (!fileList || fileList.length === 0) {
-        return;
-    }
-
+    const scheduleFiles = normalizeDroppedFiles(fileList);
     let importedCount = 0;
-    let encounteredInvalidJson = false;
-    for (const file of fileList) {
+    let skippedCount = fileList.length - scheduleFiles.length;
+    for (const file of scheduleFiles) {
         try {
             const text = await file.text();
             const parsed = JSON.parse(text);
             const normalized = normalizeSchedulePayload(parsed, file.name.replace(/\.json$/i, ''));
 
-            const existingIndex = savedSchedules.findIndex((s) => s.id === normalized.id);
-            if (existingIndex !== -1) {
+            let otherSchedules = savedSchedules;
+            if (savedSchedules.some((s) => s.id === normalized.id)) {
                 const ok = await showConfirmDialog(
                     `Schedule "${normalized.name}" already exists in your library. Overwrite it?`,
                     'Duplicate ID Detected'
                 );
                 if (ok) {
-                    savedSchedules[existingIndex] = normalized;
+                    otherSchedules = savedSchedules.filter((s) => s.id !== normalized.id);
                 } else {
                     normalized.id = `sched-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
                     normalized.name = generateSmartName(normalized.name);
-                    savedSchedules.unshift(normalized);
+                    otherSchedules = savedSchedules;
                 }
             } else {
                 normalized.name = generateSmartName(normalized.name);
-                savedSchedules.unshift(normalized);
             }
 
-            activeScheduleId = normalized.id;
+            if (!commitSavedSchedules([normalized, ...otherSchedules], normalized.id)) {
+                break;
+            }
             importedCount += 1;
         } catch (error) {
-            encounteredInvalidJson = true;
+            console.error('Skipped a file that is not a schedule:', error);
+            skippedCount += 1;
         }
     }
 
-    syncSnapshotsToStorage();
     renderSavedSchedulesList();
+    if (skippedCount > 0) {
+        setStatus(`Skipped ${skippedCount} file${skippedCount === 1 ? '' : 's'}. Only .json schedules downloaded from this app can be imported.`, 'error');
+    }
     if (importedCount > 0) {
         setStatus(`Imported ${importedCount} schedule${importedCount === 1 ? '' : 's'}.`, 'success');
-        await showAlertDialog('Loaded your JSON file. Scroll down to load and manage.', 'Import Complete');
-        return;
-    }
-
-    if (encounteredInvalidJson) {
-        setStatus('Invalid JSON file.', 'error');
+        showView('saves');
+        await showAlertDialog('Your schedule is selected in Local Saves. Choose Load to plot it.', 'Import Complete');
     }
 }
 
-/* 10. PNG Export Management */
-const exportModal = document.getElementById('export-modal');
-const exportModalCard = exportModal?.querySelector('.export-modal-card');
-const exportForm = document.getElementById('export-form');
-const exportNameInput = document.getElementById('export-name-input');
-const exportSizePresetInput = document.getElementById('export-size-preset');
-const exportCloseBtn = document.getElementById('export-close-btn');
-const exportCancelBtn = document.getElementById('export-cancel-btn');
-const exportPngBtn = document.getElementById('export-png-btn');
-
-async function exportCurrentTimetablePng() {
-    const requestedName = exportNameInput?.value.trim() || getActiveSchedule()?.name || scheduleNameInput.value.trim() || 'Schedule';
-    const didExport = await exportScheduleAsPng({
-        classes,
-        timetableExportArea,
-        exportName: requestedName,
-        sizePreset: exportSizePresetInput?.value || 'desktop',
-        watermarkText: 'Schedule Creator Tool by Ken',
-        setStatus,
-        slugify,
-        formatTimestamp,
-        triggerDownload
-    });
-
-    if (didExport) {
-        closeExportModal();
-    }
-}
-
-function openExportModal() {
-    if (!exportModal || !exportNameInput) {
-        return;
-    }
-
-    const defaultName = getActiveSchedule()?.name || scheduleNameInput.value.trim() || 'Schedule';
-    exportNameInput.value = defaultName;
-    anim.animateModalIn(exportModal, exportModalCard);
-    document.body.style.overflow = 'hidden';
-    window.requestAnimationFrame(() => exportNameInput.focus());
-}
-
-function closeExportModal() {
-    if (!exportModal) {
-        return;
-    }
-
-    anim.animateModalOut(exportModal, exportModalCard, () => {
-        document.body.style.overflow = '';
-    });
-}
+/* 10. Export View */
+const exportView = createExportView({
+    getClasses: () => classes,
+    getDefaultTitle: () => getActiveSchedule()?.name || scheduleNameInput.value.trim() || 'Schedule',
+    buildFileName: (title, extension) => `${slugify(title) || 'schedule'}-${formatTimestamp()}.${extension}`,
+    triggerDownload,
+    setStatus
+});
 
 function initTimeAxis() {
     let html = '';
@@ -1247,8 +1201,8 @@ function initTimeAxis() {
 
         html += `<div class="relative" style="height:${LIVE_ROW_HEIGHT_PIXELS}px;">
             <span class="absolute -top-3 right-2 text-right">
-                <div class="text-[11px] font-bold text-slate-300 leading-none">${displayHour24}</div>
-                <div class="text-[9px] font-medium text-slate-500 mt-0.5">${displayHour12} ${ampm}</div>
+                <div class="time-axis-hour text-[11px] font-bold leading-none">${displayHour24}</div>
+                <div class="time-axis-meridiem text-[9px] font-medium mt-0.5">${displayHour12} ${ampm}</div>
             </span>
         </div>`;
     }
@@ -1275,7 +1229,8 @@ export function renderSchedule() {
         const leftPercent = c.day * (100 / 6);
 
         const block = document.createElement('div');
-        block.className = `absolute rounded-lg border border-white/10 shadow-lg p-2 ${c.color} cursor-default group schedule-block`;
+        block.className = `absolute rounded-lg border border-white/10 shadow-lg p-2 cursor-default group schedule-block`;
+        applyBlockColor(block, c.color);
         block.style.top = `${topPx}px`;
         block.style.height = `${heightPx}px`;
         block.style.left = `${leftPercent}%`;
@@ -1287,26 +1242,25 @@ export function renderSchedule() {
             h = parseInt(h, 10);
             const ampm = h >= 12 ? 'PM' : 'AM';
             h = h % 12 || 12;
-            return `${h}:${m} ${ampm}`;
+            return `${h}:${m}&nbsp;${ampm}`;
         };
 
-        const [code, ...rest] = c.name.split('-');
-        const title = rest.join('-').trim();
+        const { code, title } = splitCourseName(c.name);
 
         block.innerHTML = `
             <div class="schedule-block-header">
-                <div class="schedule-block-code ${textModeClass}">${code.trim()}</div>
+                <div class="schedule-block-code ${textModeClass}">${escapeHtml(code)}</div>
                 <div class="block-actions">
                     <button onclick="handleEditClick(event, ${index})" class="block-action-btn" title="Edit class">✎</button>
                     <button onclick="removeClass(${index})" class="block-action-btn" title="Remove class">✕</button>
                 </div>
             </div>
-            ${title ? `<div class="schedule-block-title ${textModeClass}">${title}</div>` : ''}
+            ${title ? `<div class="schedule-block-title ${textModeClass}">${escapeHtml(title)}</div>` : ''}
             <div class="schedule-block-meta">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                ${formatTime(c.start)} - ${formatTime(c.end)}
+                ${formatTime(c.start)}&nbsp;- ${formatTime(c.end)}
             </div>
-            ${(c.room || c.section) ? `<div class="schedule-block-tags">${c.room ? `<span class="schedule-tag">${c.room}</span>` : ''}${c.section ? `<span class="schedule-tag">${c.section}</span>` : ''}</div>` : ''}
+            ${(c.room || c.section) ? `<div class="schedule-block-tags">${c.room ? `<span class="schedule-tag">${escapeHtml(c.room)}</span>` : ''}${c.section ? `<span class="schedule-tag">${escapeHtml(c.section)}</span>` : ''}</div>` : ''}
         `;
 
         anim.bindBlockHoverAnimation(block, c.color);
@@ -1334,13 +1288,21 @@ export function renderSchedule() {
         }
     }
 
+    // On phones the timetable is hidden while plotting, so the tab count confirms the add
+    if (pendingAddedCount > 0) {
+        anim.animatePressFeedback(mobileCountDisplay);
+    }
+
     pendingAddedCount = 0;
     pendingEditedIndexes = [];
     pendingFullLoad = false;
 
     countDisplay.innerText = getUniqueSubjectCount(classes);
-    localStorage.setItem('feu_schedule', JSON.stringify(classes));
+    mobileCountDisplay.innerText = countDisplay.innerText;
+    writeToStorage('feu_schedule', JSON.stringify(classes));
+    updateStorageHealth();
     syncActionStates();
+    exportView.refresh();
 }
 
 form.addEventListener('submit', async (e) => {
@@ -1404,7 +1366,10 @@ form.addEventListener('submit', async (e) => {
     document.getElementById('course-room').value = '';
     courseSectionInput.value = '';
     secondaryDaysContainer.innerHTML = '';
-    document.getElementById('course-name').focus();
+    // Refocusing on a phone would reopen the keyboard over the result
+    if (!isMobileViewport()) {
+        document.getElementById('course-name').focus();
+    }
 });
 
 editForm.addEventListener('submit', async (e) => {
@@ -1438,6 +1403,10 @@ editForm.addEventListener('submit', async (e) => {
     const conflict = hasConflict(day, start, end, editingIndex);
     if (conflict) {
         if (!await showConfirmDialog(`Wait up! This overlaps with ${conflict.name}. Do you still want to save?`, 'Schedule Conflict')) {
+            return;
+        }
+        // A sync from the extension can replace the schedule while the question is open
+        if (classes[editingIndex] !== activeBlock) {
             return;
         }
     }
@@ -1573,27 +1542,19 @@ saveSnapshotBtn.addEventListener('click', saveSnapshot);
 downloadSelectedBtn.addEventListener('click', downloadSelectedSchedule);
 importJsonBtn.addEventListener('click', () => jsonFileInput.click());
 jsonFileInput.addEventListener('change', async (event) => {
-    await importScheduleFiles(normalizeDroppedFiles(event.target.files));
+    await importScheduleFiles(event.target.files);
     event.target.value = '';
 });
 loadSelectedBtn.addEventListener('click', loadSelectedSchedule);
 overwriteSelectedBtn.addEventListener('click', overwriteSelectedSchedule);
 deleteSelectedBtn.addEventListener('click', deleteSelectedSchedule);
-exportPngBtn.addEventListener('click', openExportModal);
-exportCloseBtn?.addEventListener('click', closeExportModal);
-exportCancelBtn?.addEventListener('click', closeExportModal);
-exportForm?.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    await exportCurrentTimetablePng();
-});
-
 mobileWarningAckBtn?.addEventListener('click', () => {
     localStorage.setItem(MOBILE_WARNING_ACK_KEY, '1');
     syncMobileWarningVisibility();
 });
 
-mobileToggleViewBtn?.addEventListener('click', () => {
-    setMobileViewMode(mobileViewMode === 'plotter' ? 'timetable' : 'plotter');
+viewTabs.forEach((tab) => {
+    tab.addEventListener('click', () => showView(tab.dataset.view));
 });
 
 mobilePreviewCloseBtn?.addEventListener('click', () => {
@@ -1621,18 +1582,18 @@ populateSubjectOptions();
 renderSavedSchedulesList();
 updateStorageHealth();
 initColorSelectorHighlight();
-syncColorButtons();
 setupButtonFeedbackDelegation();
 syncMobileLayoutState();
-setStatus('Tip: Export your schedules as JSON, then import them back anytime.');
+syncColorButtons();
+setStatus('Tip: Download a saved schedule as a backup, then import it back anytime.');
 wireDropImport();
 renderSchedule();
 
 /* State modifiers for extension hooks to update visualizer data from the bridge */
 export function updateClasses(newClasses) {
+    // The open editor points at a class of the old schedule, so saving it would change the wrong one
+    if (editingIndex !== null) {
+        closeEditModal();
+    }
     classes = newClasses;
-}
-
-export function updateActiveScheduleId(id) {
-    activeScheduleId = id;
 }

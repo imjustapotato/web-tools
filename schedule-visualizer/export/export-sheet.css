@@ -1,0 +1,248 @@
+/* The exported image. The live preview shows this same sheet scaled down.
+   Keep font sizes whole: html-to-image rounds them down, so 10.5px would shrink in the file only. */
+.export-offscreen {
+    position: fixed;
+    top: 0;
+    left: -20000px;
+    pointer-events: none;
+}
+
+.export-sheet {
+    display: grid;
+    grid-template: "watermark title ." auto "timetable timetable timetable" 1fr / 1fr minmax(0, auto) 1fr;
+    align-items: center;
+    column-gap: 16px;
+    box-sizing: border-box;
+    transform-origin: 0 0;
+    overflow: hidden;
+    background: var(--surface-base);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+}
+
+.export-watermark {
+    grid-area: watermark;
+    padding-left: 16px;
+    font-size: 10px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--text-muted);
+}
+
+.export-title {
+    grid-area: title;
+    margin: 20px 0;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.3;
+    text-align: center;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.export-timetable {
+    --export-axis-width: 88px;
+    grid-area: timetable;
+    align-self: stretch;
+    display: grid;
+    grid-template: 42px 1fr / var(--export-axis-width) 1fr;
+    min-height: 0;
+    background: var(--surface-card);
+}
+
+.export-days {
+    grid-area: 1 / 2;
+    display: flex;
+    align-items: center;
+    border-bottom: 1px solid var(--border-strong);
+}
+
+.export-day {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    color: var(--text-secondary);
+}
+
+.export-axis {
+    grid-area: 2 / 1;
+    display: grid;
+    grid-auto-rows: 1fr;
+    border-right: 1px solid var(--border-strong);
+}
+
+.export-hour {
+    min-height: var(--export-hour-height, 0);
+    box-sizing: border-box;
+    padding: 4px 8px 0 0;
+    text-align: right;
+    line-height: 1.25;
+}
+
+.export-hour-main {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-secondary);
+}
+
+.export-hour-meridiem {
+    font-size: 9px;
+    font-weight: 500;
+    color: var(--text-muted);
+}
+
+/* Hour lines run across, day lines run down; both follow the visible range */
+.export-grid {
+    grid-area: 2 / 2;
+    position: relative;
+    background-image:
+        linear-gradient(to bottom, var(--border-subtle) 1px, transparent 1px),
+        linear-gradient(to right, var(--border-subtle) 1px, transparent 1px);
+    background-size:
+        100% calc(100% / var(--export-hours)),
+        calc(100% / var(--export-days)) 100%;
+}
+
+.export-block {
+    --block-ink: var(--text-on-accent);
+    --block-tag-fill: rgba(0, 0, 0, 0.28);
+    position: absolute;
+    box-sizing: border-box;
+    padding: 7px 8px;
+    border: 2px solid var(--surface-card);
+    border-radius: 10px;
+    background-clip: padding-box;
+    overflow: hidden;
+    color: var(--block-ink);
+}
+
+.export-block.has-dark-ink {
+    --block-ink: #000000;
+    --block-tag-fill: rgba(255, 255, 255, 0.4);
+}
+
+.export-block-code {
+    /* Glyphs are taller than this line height, which would count as text that does not fit */
+    overflow: hidden;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.export-block-title {
+    margin-top: 2px;
+    font-size: 11px;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+}
+
+.export-block-time {
+    margin-top: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.export-block-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.export-block-tag {
+    padding: 2px 6px;
+    border-radius: 4px;
+    background: var(--block-tag-fill);
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+/* The extra selector lets this win over the padding each shape sets */
+.export-sheet[data-shape] .export-block.is-compact {
+    padding-block: 3px;
+}
+
+.export-block.is-compact .export-block-title {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.export-block.is-compact .export-block-time,
+.export-block.is-compact .export-block-tags {
+    margin-top: 1px;
+}
+
+.export-sheet[data-shape="phone"] {
+    grid-template: "title" auto "timetable" 1fr "watermark" auto / 1fr;
+    padding: 290px 16px 100px;
+}
+
+.export-sheet[data-shape="phone"] .export-title {
+    margin: 0 0 14px;
+    font-size: 22px;
+}
+
+.export-sheet[data-shape="phone"] .export-watermark {
+    padding: 10px 0 0;
+    text-align: center;
+}
+
+.export-sheet[data-shape="phone"] .export-timetable {
+    --export-axis-width: 44px;
+    grid-template-rows: 34px 1fr;
+}
+
+.export-sheet[data-shape="phone"] .export-hour {
+    padding-right: 5px;
+}
+
+.export-sheet[data-shape="phone"] .export-block {
+    padding: 5px 4px;
+}
+
+.export-sheet[data-shape="phone"] .export-block-code {
+    font-size: 12px;
+}
+
+.export-sheet[data-shape="phone"] .export-block-title,
+.export-sheet[data-shape="phone"] .export-block-time {
+    font-size: 10px;
+}
+
+.export-sheet[data-shape="phone"] .export-block-tag {
+    padding-inline: 5px;
+    font-size: 9px;
+}
+
+.export-sheet[data-shape="desktop"] {
+    padding: 0 48px 72px;
+}
+
+.export-sheet[data-shape="paper"] {
+    padding: 12px 28px 28px;
+}
+
+.export-sheet[data-shape="paper"] .export-timetable {
+    --export-axis-width: 52px;
+}
+
+.export-sheet[data-shape="paper"] .export-block {
+    padding-inline: 5px;
+}
+
+.export-sheet[data-shape="paper"] .export-block-time {
+    font-size: 10px;
+}
+
+/* Fixed shapes show the timetable as a card on the background; Fit runs edge to edge */
+.export-sheet:not([data-shape="fit"]) .export-timetable {
+    border: 1px solid var(--border-strong);
+    border-radius: 14px;
+    overflow: hidden;
+}
