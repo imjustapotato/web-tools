@@ -245,6 +245,22 @@ export class DynamicIsland {
         void this.processQueue();
     }
 
+    /** Changes what the island rests on without opening it. A notice that still shows finishes first. */
+    public setBackground(state: IslandState) {
+        if (this.isDestroyed) return;
+        this.activePersistentState = state;
+        // A persistent state still waiting is older and would replace this one
+        this.stateQueue = this.stateQueue.filter((waiting) => !waiting.persist);
+        const isShowingNotice = this.isProcessing && !this.currentState?.persist;
+        if (isShowingNotice) return;
+
+        this.currentProcessId++;
+        clearTimeout(this.holdTimer);
+        this.isProcessing = false;
+        if (this.stateQueue.length > 0) void this.processQueue();
+        else this.returnToRest();
+    }
+
     private isAlreadyShown(state: IslandState) {
         if (this.stateQueue.length > 0) return false;
         const shownState = this.currentState?.isSentryRestoration ? this.activePersistentState : this.currentState;
@@ -320,6 +336,7 @@ export class DynamicIsland {
         // Someone still pointing at the icon was reading the state behind it before the notice came
         const background = this.activePersistentState;
         this.isPeeking = !!background && !!this.currentState.isSentryRestoration && this.isBeingRead();
+        this.config.onShow?.(this.currentState);
         void AnimEngine.morphToState(this, this.isPeeking && background ? background : this.currentState);
     }
 
@@ -330,6 +347,7 @@ export class DynamicIsland {
     private show(state: ShownState) {
         this.currentState = state;
         this.bindInteractivity(state);
+        this.config.onShow?.(state);
         return AnimEngine.morphToState(this, state);
     }
 

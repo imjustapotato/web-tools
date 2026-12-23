@@ -337,7 +337,7 @@ body.modal-open .home-fab {
 }
 
 .config-import-label:has(+ input:focus-visible),
-:is(.btn, .icon-btn, .engine-btn, .dropzone, .dock-collapse, .dock-pill, .glass-select__trigger, .glass-select__native, .subject-search__input, .sync-empty-toast__close):focus-visible {
+:is(.btn, .icon-btn, .engine-btn, .dropzone, .dock-collapse, .dock-pill, .glass-select__trigger, .glass-select__native, .subject-search__input):focus-visible {
     outline: 2px solid var(--border-focus);
     outline-offset: 2px;
 }
@@ -682,8 +682,7 @@ body.modal-open .header-actions {
 .dock-pill,
 .key-nav-hint,
 .glass-select__list,
-.subject-search__list,
-.sync-empty-toast {
+.subject-search__list {
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-lg);
     background: color-mix(in srgb, var(--surface-card) 88%, transparent);
@@ -1146,68 +1145,6 @@ body.modal-open .header-actions {
     text-align: center;
 }
 
-/* Shown under the pill when statuses arrive but no curriculum is loaded */
-.sync-empty-toast {
-    position: fixed;
-    top: 4.75rem;
-    left: 50%;
-    z-index: 1000;
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-3);
-    width: min(23rem, 100vw - 1.6rem);
-    padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
-    pointer-events: none;
-    opacity: 0;
-    transform: translate(-50%, -12px);
-    transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.sync-empty-toast.is-visible {
-    pointer-events: auto;
-    opacity: 1;
-    transform: translate(-50%, 0);
-}
-
-.sync-empty-toast__icon {
-    flex-shrink: 0;
-    color: var(--warning);
-    font-size: 1.5rem;
-}
-
-.sync-empty-toast__text {
-    display: grid;
-    gap: var(--space-1);
-}
-
-.sync-empty-toast__title {
-    color: var(--text-primary);
-    font-size: 0.875rem;
-}
-
-.sync-empty-toast__subtitle {
-    font-size: 0.8125rem;
-    line-height: 1.45;
-}
-
-.sync-empty-toast__close {
-    flex-shrink: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 1.75rem;
-    height: 1.75rem;
-    margin-left: auto;
-    border-radius: var(--radius-sm);
-    color: var(--text-tertiary);
-    cursor: pointer;
-}
-
-.sync-empty-toast__close:hover {
-    background: var(--surface-hover);
-    color: var(--text-primary);
-}
-
 /* Phones */
 @media (max-width: 768px) {
     :root {
@@ -1227,7 +1164,7 @@ body.modal-open .header-actions {
         left: var(--page-gutter);
     }
 
-    /* There is no room for it above the graph here, so the full view covers it */
+    /* There is no room for it above the graph here */
     .companion-island {
         --island-layer: 75;
     }
@@ -1244,8 +1181,7 @@ body.modal-open .header-actions {
     }
 
     .icon-btn,
-    .dock-pill,
-    .sync-empty-toast__close {
+    .dock-pill {
         width: 2.75rem;
         height: 2.75rem;
     }
@@ -1302,8 +1238,16 @@ body.modal-open .header-actions {
         height: auto;
     }
 
-    body.modal-open .companion-island {
+    /* The connection has no room in the full view, but a notice fits below the search for a moment */
+    body.modal-open .companion-island .di-container-host {
+        --island-layer: 1000;
+        position: fixed !important;
+        top: calc(4rem + var(--hidden-top, 0px)) !important;
         visibility: hidden;
+    }
+
+    body.modal-open .companion-island .di-container-host.is-notice {
+        visibility: visible;
     }
 
     body.modal-open .header-actions {
@@ -1460,7 +1404,7 @@ body.modal-open .header-actions {
 }
 
 @media (prefers-reduced-motion: reduce) {
-    :is(.btn, .icon-btn, .engine-btn, .dropzone, .graph-container, .glass-select__trigger, .ui-tooltip, .credit-tooltip, .sync-empty-toast) {
+    :is(.btn, .icon-btn, .engine-btn, .dropzone, .graph-container, .glass-select__trigger, .ui-tooltip, .credit-tooltip) {
         transition: none !important;
     }
 }

@@ -24,6 +24,8 @@
     left: var(--island-shift, 0px) !important;
     /* Below open dialogs (80), so it never covers their title */
     z-index: var(--island-layer, 75) !important;
+    /* Long schedule names end in "…" instead of growing the pill over the page's title */
+    --di-reserved-width: calc(100vw - 15rem) !important;
     transition: left 0.5s cubic-bezier(0.34, 1.56, 0.64, 1), right 0.5s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
@@ -48,5 +50,10 @@
         right: 0 !important;
         /* Midway between the theme toggle and the slightly narrower home button */
         left: 0.625rem !important;
+    }
+
+    /* A notice confirms what was just done further down the page, so it comes along for a moment */
+    .companion-island .di-container-host.is-notice {
+        position: fixed !important;
     }
 }

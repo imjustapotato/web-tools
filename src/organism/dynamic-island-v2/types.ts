@@ -35,6 +35,7 @@ export interface IslandConfig {
     defaultPulse?: PulseConfig; /** Default ripple pulse configuration */
     interactive?: boolean; /** Enable tactile GSAP hover feedback and cursor pointers */
     onClick?: () => void;  /** Global click handler for the island pill (Legacy, prefer interactivity.onClick) */
+    onShow?: (state: IslandState) => void; /** Called with each state the moment it takes over the pill, also when the island returns to rest */
     interactivity?: InteractivityConfig; /** Actions used by every state that has none of its own */
     debug?: boolean;       /** Enable verbose console logging for queue processing and physics events */
     useShadowDOM?: boolean; /** Use Shadow DOM for style encapsulation (Defaults to true) */

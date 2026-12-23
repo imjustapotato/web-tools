@@ -18,6 +18,7 @@
 import { createSchedulePng } from './export-png.js';
 import { EXPORT_SHAPES, createExportSheet, fitSheetText } from './export-sheet.js';
 import { createScheduleCalendar } from './schedule-calendar.js';
+import { endProgress, showNotice, showProgress } from '../../src/organism/companion-island/companion-island.js';
 
 const PREVIEW_MARGIN_PIXELS = 48;
 
@@ -108,15 +109,16 @@ export function createExportView({ getClasses, getDefaultTitle, buildFileName, t
         scalePreview();
     }
 
-    async function runImageAction(button, action, { success, failure }) {
+    async function runImageAction(button, action, { title, nextStep, failure }) {
         const label = button.querySelector('.btn-label');
         const idleText = label.textContent;
         isBusy = true;
-        label.textContent = 'Creating image...';
+        label.textContent = 'Making image...';
+        showProgress('Making Image...', 'This takes a moment');
         syncButtons();
         try {
             await action(createSchedulePng(getClasses(), readImageSettings(), getTitle()));
-            setStatus(success, 'success');
+            showNotice(title, nextStep, { sends: 'image' });
         } catch (error) {
             // Closing the share sheet is a choice, not a failure
             if (error.name !== 'AbortError') {
@@ -124,6 +126,7 @@ export function createExportView({ getClasses, getDefaultTitle, buildFileName, t
                 setStatus(failure, 'error');
             }
         } finally {
+            endProgress();
             isBusy = false;
             label.textContent = idleText;
             syncButtons();
@@ -137,6 +140,8 @@ export function createExportView({ getClasses, getDefaultTitle, buildFileName, t
     const copyImage = (pngPromise) => navigator.clipboard.write([new ClipboardItem({ 'image/png': pngPromise })]);
     const shareImage = async (pngPromise) => {
         const file = new File([await pngPromise], buildFileName(getTitle(), 'png'), { type: 'image/png' });
+        // The image is done here, but the share sheet can stay open for as long as the user likes
+        endProgress();
         await navigator.share({ files: [file], title: getTitle() });
     };
 
@@ -154,7 +159,7 @@ export function createExportView({ getClasses, getDefaultTitle, buildFileName, t
             return;
         }
         triggerDownload(buildFileName(getTitle(), 'ics'), calendar.text, 'text/calendar');
-        setStatus(`Calendar file downloaded with ${calendar.eventCount} weekly class${calendar.eventCount === 1 ? '' : 'es'}.`, 'success');
+        showNotice('Downloaded!', `Calendar, ${calendar.eventCount} weekly class${calendar.eventCount === 1 ? '' : 'es'}`, { sends: 'file' });
     }
 
     quickShareButton.hidden = !canShareFiles && !canCopyImages;
@@ -167,21 +172,24 @@ export function createExportView({ getClasses, getDefaultTitle, buildFileName, t
     imageForm.addEventListener('submit', (event) => {
         event.preventDefault();
         runImageAction(downloadButton, downloadImage, {
-            success: 'Image downloaded.',
+            title: 'Image Ready!',
+            nextStep: 'Saved to your downloads',
             failure: 'The image could not be created. Try again, or pick another shape.'
         });
     });
     quickShareButton.addEventListener('click', () => {
         if (canShareFiles) {
             runImageAction(quickShareButton, shareImage, {
-                success: 'Image shared.',
+                title: 'Image Shared!',
+                nextStep: 'Sent to the app you chose',
                 // A slow first image can outlast the tap that allows sharing; the second try is much faster
                 failure: 'The image could not be shared. Tap Share image again, or use Download PNG.'
             });
             return;
         }
         runImageAction(quickShareButton, copyImage, {
-            success: 'Image copied. Paste it into a chat or document.',
+            title: 'Image Copied!',
+            nextStep: 'Paste it into a chat',
             failure: 'The image could not be copied. Use Download PNG instead.'
         });
     });

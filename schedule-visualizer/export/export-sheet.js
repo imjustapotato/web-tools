@@ -18,7 +18,7 @@
 import { applyBlockColor } from '../block-colors.js';
 import { splitCourseName } from '../course-name.js';
 
-const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+export const DAY_NAMES = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WATERMARK_TEXT = 'Schedule Creator Tool by Ken';
 const FULL_DAY_RANGE = { startHour: 7, endHour: 22 };
 
@@ -46,12 +46,13 @@ function formatTwelveHour(time) {
     return `${Number(hours) % 12 || 12}:${minutes}`;
 }
 
+export function formatClockTime(time) {
+    return `${formatTwelveHour(time)}\u00a0${Number(time.split(':')[0]) >= 12 ? 'PM' : 'AM'}`;
+}
+
 /* Narrow shapes leave out AM and PM, which the hour column shows anyway. */
 function formatTimeRange({ start, end }, hasShortTimes) {
-    const [startText, endText] = [start, end].map((time) => {
-        const meridiem = hasShortTimes ? '' : `\u00a0${Number(time.split(':')[0]) >= 12 ? 'PM' : 'AM'}`;
-        return `${formatTwelveHour(time)}${meridiem}`;
-    });
+    const [startText, endText] = [start, end].map(hasShortTimes ? formatTwelveHour : formatClockTime);
     return `${startText}\u00a0- ${endText}`;
 }
 

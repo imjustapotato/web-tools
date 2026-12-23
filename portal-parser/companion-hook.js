@@ -8,7 +8,7 @@
 
 import { parseSubjectStateHtml } from './src/core/file-parser.js';
 import { getAdjacencyGraph } from './src/core/graph-data.js';
-import { showCompanionStatus, showSyncNotice } from '../src/organism/companion-island/companion-island.js';
+import { showCompanionStatus, showNotice, showSyncNotice } from '../src/organism/companion-island/companion-island.js';
 
 /**
  * Handles communication with the companion extension:
@@ -19,34 +19,7 @@ const CURRICULUM_CACHE_KEY = 'portal_parser_curriculum_cache';
 const CURRICULUM_JUST_SYNCED_KEY = 'portal_parser_curriculum_just_synced';
 let hasLoadedFromSync = false;
 
-/* 1. Empty-Curriculum Heads-Up (Subject State sync with nothing loaded to paint) */
-const syncEmptyToastEl = document.getElementById('sync-empty-toast');
-const syncEmptyToastCloseBtn = syncEmptyToastEl?.querySelector('.sync-empty-toast__close');
-let syncEmptyToastTimeout = null;
-
-// Surfaces a snarky heads-up when a subject state sync lands with no curriculum loaded
-function showSyncEmptyToast() {
-    if (!syncEmptyToastEl) return;
-    if (syncEmptyToastTimeout) clearTimeout(syncEmptyToastTimeout);
-
-    syncEmptyToastEl.classList.remove('is-hidden');
-    requestAnimationFrame(() => syncEmptyToastEl.classList.add('is-visible'));
-
-    syncEmptyToastTimeout = setTimeout(hideSyncEmptyToast, 4500);
-}
-
-function hideSyncEmptyToast() {
-    if (!syncEmptyToastEl) return;
-    if (syncEmptyToastTimeout) {
-        clearTimeout(syncEmptyToastTimeout);
-        syncEmptyToastTimeout = null;
-    }
-    syncEmptyToastEl.classList.remove('is-visible');
-}
-
-syncEmptyToastCloseBtn?.addEventListener('click', hideSyncEmptyToast);
-
-/* 2. Handshake & Connection Logic */
+/* 1. Handshake & Connection Logic */
 let companionHandshakeTimeout = null;
 
 // Initiates the heartbeat handshake with the extension to verify if it is installed and active
@@ -89,9 +62,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // The reload that brought us here was itself the sync — confirm it on the island now
             // that we've landed, since the original NETWORK_PAYLOAD_READY flash got cut short.
-            if (sessionStorage.getItem(CURRICULUM_JUST_SYNCED_KEY)) {
+            const syncResult = sessionStorage.getItem(CURRICULUM_JUST_SYNCED_KEY);
+            if (syncResult) {
                 sessionStorage.removeItem(CURRICULUM_JUST_SYNCED_KEY);
-                showSyncNotice('Curriculum Loaded');
+                showSyncNotice('Curriculum Loaded', { hasNewData: syncResult === 'new' });
                 showConnection();
             }
         }
@@ -115,8 +89,9 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         hasLoadedFromSync = true;
 
         // 1. Buffer the data to session cache
+        const hasNewData = sessionStorage.getItem(CURRICULUM_CACHE_KEY) !== payload;
         sessionStorage.setItem(CURRICULUM_CACHE_KEY, payload);
-        sessionStorage.setItem(CURRICULUM_JUST_SYNCED_KEY, '1');
+        sessionStorage.setItem(CURRICULUM_JUST_SYNCED_KEY, hasNewData ? 'new' : 'same');
 
         // 2. Perform a full reload to ensure a clean slate for the parsing engine
         // We use a tiny delay to ensure the ACK message is dispatched first
@@ -131,13 +106,14 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         // design: a no-op if nothing is loaded yet (nothing to color), not cached for later.
         if (getAdjacencyGraph().size === 0 || typeof window.applySubjectState !== 'function') {
             console.warn("[Companion Hook] No curriculum loaded yet; ignoring subject state sync.");
-            showSyncEmptyToast();
+            showNotice('Nothing to Sync, Chief', 'Load a curriculum first', { color: 'var(--warning)', holdMilliseconds: 4500 });
+            showConnection();
             return;
         }
 
         console.log("[Companion Hook] Received subject state data. Applying...");
-        window.applySubjectState(parseSubjectStateHtml(payload));
-        showSyncNotice('Subject Status Updated');
+        const hasNewData = window.applySubjectState(parseSubjectStateHtml(payload));
+        showSyncNotice('Subject Status Updated', { hasNewData });
         showConnection();
     }
 });

@@ -84,6 +84,9 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         normalized.id = payload.id || (isManual ? MANUAL_EXTRACT_ID : LIVE_SYNC_ID);
         normalized.isLiveSync = true;
 
+        const previous = savedSchedules.find((s) => s.id === normalized.id);
+        const hasNewData = JSON.stringify(previous?.blocks) !== JSON.stringify(normalized.blocks);
+
         // Stored right away, because the list promises that its schedules survive a reload
         const isStored = commitSavedSchedules([normalized, ...savedSchedules.filter((s) => s.id !== normalized.id)], normalized.id);
         updateClasses(normalized.blocks.map((b) => ({ ...b })));
@@ -101,7 +104,7 @@ window.addEventListener('NETWORK_PAYLOAD_READY', (event) => {
         }
 
         // Dynamic Island Feedback (The "Island")
-        showSyncNotice(isManual ? 'SAF Data Captured' : 'Auto Plot Success');
+        showSyncNotice(isManual ? 'SAF Data Captured' : 'Auto Plot Success', { hasNewData });
         showConnection();
 
     } catch (err) {

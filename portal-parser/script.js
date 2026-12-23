@@ -48,6 +48,7 @@ import { animateCustomNodeSelection, clearCustomAnimations, stripInlineVisuals }
 import { applyTrace, clearTrace, applyHoverPreview, clearHoverPreview } from './src/custom/trace-engine.js';
 import { clearDimming } from './src/custom/dimming-engine.js';
 import { applySubjectState, SUBJECT_STATES } from './src/custom/subject-state-engine.js';
+import { endProgress, showNotice, showProgress } from '../src/organism/companion-island/companion-island.js';
 import { applyYearTermBadges, clearYearTermBadges } from './src/custom/year-term-badge.js';
 import { buildObstacleAwarePath } from './src/custom/path-utils.js';
 
@@ -351,11 +352,13 @@ let lastSubjectStateMap = new Map();
 
 // Subject State only makes sense for the custom (Dagre/D3) engine — legacy Mermaid
 // SVG nodes don't carry the stable data-course-code attribute this relies on.
+// Returns whether any status differs from the ones before.
 window.applySubjectState = function (stateMap) {
+    const hasNewData = JSON.stringify([...stateMap]) !== JSON.stringify([...lastSubjectStateMap]);
     lastSubjectStateMap = stateMap;
     updateSubjectInfoPanel();
-    if (activeEngine !== 'custom') return;
-    applySubjectState(container.querySelector('svg'), stateMap);
+    if (activeEngine === 'custom') applySubjectState(container.querySelector('svg'), stateMap);
+    return hasNewData;
 };
 
 /* 7. Curriculum Presets */
@@ -1716,9 +1719,11 @@ function hideUiTooltip() {
 const messageAnnouncer = document.getElementById('message-announcer');
 let flashUiMessageTimeoutId = null; // set while a message shows; hover labels wait until it is gone
 
-// One-off transient message (e.g. export failures) near a target element — distinct from the
-// persistent hover tooltip above, but reuses the same floating element to avoid a second UI component.
-function flashUiMessage(label, targetElement, { isError = false, durationMs = 3200 } = {}) {
+const UI_MESSAGE_MILLISECONDS = 3200;
+
+// Hints and errors belong beside the control they are about; confirmations go to the island instead.
+// Reuses the hover tooltip's floating element to avoid a second UI component.
+function flashUiMessage(label, targetElement, { isError = false } = {}) {
     if (flashUiMessageTimeoutId) clearTimeout(flashUiMessageTimeoutId);
     uiTooltip.classList.toggle('is-error', isError);
     messageAnnouncer.textContent = label;
@@ -1728,7 +1733,7 @@ function flashUiMessage(label, targetElement, { isError = false, durationMs = 32
         uiTooltip.classList.remove('is-error');
         messageAnnouncer.textContent = ''; // so the same message is read out again next time
         flashUiMessageTimeoutId = null;
-    }, durationMs);
+    }, UI_MESSAGE_MILLISECONDS);
 }
 
 function attachTooltip(element, label) {
@@ -1783,6 +1788,7 @@ function exportConfig() {
     anchor.download = 'portal-parser-config.json';
     anchor.click();
     URL.revokeObjectURL(downloadUrl);
+    showNotice('Config Downloaded!', 'Settings and statuses', { sends: 'file' });
 }
 
 /** Keeps only values the controls know, because an unknown one would be saved and break them on every visit */
@@ -1836,7 +1842,7 @@ function importConfig(jsonText, triggerElement) {
     updateDepthUI();
     updateSubjectInfoPanel();
     if (mermaidRawCode) dispatchToActiveEngine(mermaidRawCode);
-    flashUiMessage('Config imported', triggerElement);
+    showNotice('Config Imported!', 'Your settings are applied');
 }
 
 // Shared by the inline strip and the rail's duplicated config input
@@ -1913,15 +1919,19 @@ function cloneWithoutHighlights(svgElement) {
     return clonedSvg;
 }
 
+const pngExportButtons = [exportPngBtn, exportPngBtnRail];
+
 async function exportGraphAsPng(triggerElement) {
     const svgElement = container.querySelector('svg');
-    // Marked busy instead of disabled, because a disabled button would lose the keyboard focus
     if (!svgElement || triggerElement.hasAttribute('aria-busy')) return;
 
     const pixelRatio = Number(pngSizeSelect.value);
-    triggerElement.setAttribute('aria-busy', 'true');
-    if (pixelRatio > 1) flashUiMessage('Making the image. This can take a few seconds.', triggerElement, { durationMs: 60000 });
+    // Marked busy instead of disabled, because a disabled button would lose the keyboard focus
+    pngExportButtons.forEach((button) => button.setAttribute('aria-busy', 'true'));
     try {
+        const progressShown = showProgress('Making Image...', 'This can take a few seconds', { isKnownSlow: pixelRatio > 1 });
+        // Copied before the wait, because the engine or the curriculum can change during it
+        const fileName = getImageFileName();
         const clonedSvg = activeEngine === 'legacy' ? untouchedLegacySvg.cloneNode(true) : cloneWithoutHighlights(svgElement);
         const styleElement = document.createElementNS('http://www.w3.org/2000/svg', 'style');
         styleElement.textContent = buildGraphCssText();
@@ -1930,28 +1940,29 @@ async function exportGraphAsPng(triggerElement) {
         // viewBox covers the full graph regardless of current zoom/pan (a CSS transform on the container, not the SVG)
         const { width, height } = clonedSvg.viewBox.baseVal;
         const backgroundColor = getComputedStyle(document.documentElement).getPropertyValue('--graph-canvas');
+        await progressShown;
         const pngBlob = await toBlob(clonedSvg, { width, height, pixelRatio, backgroundColor, fontEmbedCSS: await getEmbeddedFontCss() });
         if (!pngBlob) throw new Error('toBlob returned no image data');
 
         const downloadUrl = URL.createObjectURL(pngBlob);
         const anchor = document.createElement('a');
         anchor.href = downloadUrl;
-        anchor.download = getImageFileName();
+        anchor.download = fileName;
         anchor.click();
         URL.revokeObjectURL(downloadUrl);
-        flashUiMessage('Image ready', triggerElement);
+        showNotice('Image Ready!', 'Saved to your downloads', { sends: 'image' });
     } catch (error) {
         console.error('PNG export error:', error);
         // Phones limit how large an image can be
         const nextStep = pixelRatio > 1 ? 'Choose a smaller PNG size, then try again.' : 'Try again.';
         flashUiMessage(`Couldn't export image. ${nextStep}`, triggerElement, { isError: true });
     } finally {
-        triggerElement.removeAttribute('aria-busy');
+        endProgress();
+        pngExportButtons.forEach((button) => button.removeAttribute('aria-busy'));
     }
 }
 
-exportPngBtn.addEventListener('click', () => exportGraphAsPng(exportPngBtn));
-exportPngBtnRail.addEventListener('click', () => exportGraphAsPng(exportPngBtnRail));
+pngExportButtons.forEach((button) => button.addEventListener('click', () => exportGraphAsPng(button)));
 
 let isFullView = false;
 

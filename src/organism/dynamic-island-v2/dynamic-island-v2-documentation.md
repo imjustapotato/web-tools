@@ -77,6 +77,10 @@ When the queue is empty, the island returns to the last state that had `persist:
 * `alwaysSentry: true` together with `persist`: the state shrinks to its icon after `displayDuration`. An `expand` action on `onHover` or `onClick` opens it again.
 * `displayDuration: 0` means the default of 3 seconds. It does not keep a state open.
 
+`setBackground(state)` changes what the island returns to without opening it. Use it to end a state that shows work in progress, or to keep a persistent state that was still waiting when `skipQueue` emptied the queue. A notice that still shows finishes first, and persistent states still waiting are dropped because they are older.
+
+`onShow` in the config is called with each state as it takes over the pill, also when the island returns to rest. `companion-island.js` uses it to bring notices into view on phones, where its island scrolls away with the page or is hidden.
+
 ### Expanded Mode
 If a `description` is provided, the island will gracefully retract the indicator and expand its width to show more data.
 

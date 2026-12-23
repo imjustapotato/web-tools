@@ -7,11 +7,12 @@
  */
 
 /**
- * Legacy status pill. No page loads it: src/organism/companion-island replaced it and exports the same functions.
+ * Legacy status pill. No page loads it: src/organism/companion-island replaced it.
  * To use it again in a tool:
  * 1. Put companion-pill.html in place of the page's "companion-status" element.
  * 2. Import companion-pill.css instead of companion-island.css in the page's styles.
  * 3. Import this file instead of companion-island.js in the page's companion-hook.js.
+ * 4. It only shows the connection and syncs, so give the page's showNotice and showProgress calls another place, such as a toast.
  */
 const companionStatusEl = document.getElementById('companion-status');
 const companionStatusTitle = companionStatusEl?.querySelector('.companion-pill-title');

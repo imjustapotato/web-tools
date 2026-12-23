@@ -7,11 +7,13 @@
  */
 
 import '@iconify/iconify';
+import { DAY_NAMES, formatClockTime } from './export/export-sheet.js';
 import { createExportView } from './export/export-view.js';
 import { SUBJECT_CATALOG } from './subjects.js';
 import * as anim from './anim.js';
 import { splitCourseName } from './course-name.js';
 import { DEFAULT_BLOCK_COLOR, applyBlockColor, createColorPicker, normalizeBlockColor } from './block-colors.js';
+import { showNotice } from '../src/organism/companion-island/companion-island.js';
 
 /* 1. Global State & App Constants */
 const SNAPSHOTS_STORAGE_KEY = 'feu_snapshots';
@@ -170,7 +172,7 @@ function populateSubjectOptions() {
     });
 }
 
-/* Displays status notifications */
+/* Shows messages that take longer to read, such as errors. Short confirmations go to showNotice. */
 export function setStatus(message, tone = 'info') {
     managerStatus.className = 'status-text';
     if (tone === 'error') {
@@ -1026,7 +1028,7 @@ function saveSnapshot() {
     }
     renderSavedSchedulesList(null, schedule.id);
 
-    setStatus(`Saved ${snapshotName} to Local Library.`, 'success');
+    showNotice('Saved!', snapshotName);
 }
 
 function downloadSelectedSchedule() {
@@ -1045,7 +1047,7 @@ function downloadSelectedSchedule() {
     };
     
     triggerDownload(`${safeName}-${stamp}.json`, JSON.stringify(payload, null, 2), 'application/json');
-    setStatus(`Downloaded ${schedule.name}.`, 'success');
+    showNotice('Downloaded!', schedule.name, { sends: 'file' });
 }
 
 async function loadSelectedSchedule() {
@@ -1067,7 +1069,7 @@ async function loadSelectedSchedule() {
     syncColorButtons();
     pendingFullLoad = true;
     renderSchedule();
-    setStatus(`Loaded ${selected.name}.`, 'success');
+    showNotice('Loaded!', selected.name);
 }
 
 function overwriteSelectedSchedule() {
@@ -1092,7 +1094,7 @@ function overwriteSelectedSchedule() {
     }
     renderSavedSchedulesList();
 
-    setStatus(`Overwrote ${selected.name}.`, 'success');
+    showNotice('Overwritten!', selected.name);
 }
 
 async function deleteSelectedSchedule() {
@@ -1112,7 +1114,7 @@ async function deleteSelectedSchedule() {
         const remaining = savedSchedules.filter((s) => s.id !== selected.id);
         commitSavedSchedules(remaining, remaining[0]?.id || null);
         renderSavedSchedulesList();
-        setStatus(`Deleted ${selected.name} from saved list.`, 'success');
+        showNotice('Deleted!', selected.name);
     };
 
     if (itemEl) {
@@ -1237,14 +1239,6 @@ export function renderSchedule() {
         block.style.width = `calc(${100 / 6}% - 4px)`;
         block.style.marginLeft = '2px';
 
-        const formatTime = (t) => {
-            let [h, m] = t.split(':');
-            h = parseInt(h, 10);
-            const ampm = h >= 12 ? 'PM' : 'AM';
-            h = h % 12 || 12;
-            return `${h}:${m}&nbsp;${ampm}`;
-        };
-
         const { code, title } = splitCourseName(c.name);
 
         block.innerHTML = `
@@ -1258,7 +1252,7 @@ export function renderSchedule() {
             ${title ? `<div class="schedule-block-title ${textModeClass}">${escapeHtml(title)}</div>` : ''}
             <div class="schedule-block-meta">
                 <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                ${formatTime(c.start)}&nbsp;- ${formatTime(c.end)}
+                ${formatClockTime(c.start)}&nbsp;- ${formatClockTime(c.end)}
             </div>
             ${(c.room || c.section) ? `<div class="schedule-block-tags">${c.room ? `<span class="schedule-tag">${escapeHtml(c.room)}</span>` : ''}${c.section ? `<span class="schedule-tag">${escapeHtml(c.section)}</span>` : ''}</div>` : ''}
         `;
@@ -1303,6 +1297,15 @@ export function renderSchedule() {
     updateStorageHealth();
     syncActionStates();
     exportView.refresh();
+}
+
+function summarizePlot(name, entries) {
+    const { code } = splitCourseName(name);
+    if (entries.length > 1) {
+        return `${code}, ${entries.length} classes`;
+    }
+    const [{ day, start }] = entries;
+    return `${code}, ${DAY_NAMES[day]} ${formatClockTime(start)}`;
 }
 
 form.addEventListener('submit', async (e) => {
@@ -1361,6 +1364,7 @@ form.addEventListener('submit', async (e) => {
     });
     pendingAddedCount = dedupedEntries.length;
     renderSchedule();
+    showNotice('Plotted!', summarizePlot(name, dedupedEntries));
 
     document.getElementById('course-name').value = '';
     document.getElementById('course-room').value = '';
@@ -1455,7 +1459,7 @@ editForm.addEventListener('submit', async (e) => {
 
     closeEditModal();
     renderSchedule();
-    setStatus('Plotted class updated.', 'success');
+    showNotice('Updated!', splitCourseName(name).code);
 });
 
 editCancelBtn.addEventListener('click', closeEditModal);
@@ -1533,7 +1537,7 @@ document.getElementById('clear-btn').addEventListener('click', async () => {
         anim.animateMassBlockExit(allBlocks, () => {
             classes = [];
             renderSchedule();
-            setStatus('Cleared plotted schedule.', 'info');
+            showNotice('Cleared!', 'Ready for new classes');
         });
     }
 });
