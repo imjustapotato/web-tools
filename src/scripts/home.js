@@ -1,6 +1,7 @@
 import gsap from 'gsap';
 import '@iconify/iconify';
 import { startAuroraCanvas } from './aurora-canvas.js';
+import monitoMonitaIcon from '../assets/icons/monito-monita.svg';
 
 // Tools Metadata Database
 const toolsData = {
@@ -119,6 +120,16 @@ const toolsData = {
     ]
   }
 };
+
+// Separate websites with no preview here, so only the All tools list links to them
+const otherSites = [
+  {
+    title: "Monito Monita",
+    tagline: "Draw names for your gift exchange from anywhere",
+    url: "https://secretsanta.kendavila.me/",
+    iconUrl: monitoMonitaIcon
+  }
+];
 
 // Select DOM Elements
 const homeShell = document.querySelector('.home-shell');
@@ -688,15 +699,21 @@ function getToolGroup(tool) {
   return tool.kicker === 'Extension' ? 'Browser extensions' : 'Web apps';
 }
 
+function getRowTextHTML(iconUrl, { title, tagline }) {
+  return `
+    <img class="tool-row-icon" src="${iconUrl}" alt="">
+    <span class="tool-row-text">
+      <strong>${title}</strong>
+      <span>${tagline}</span>
+    </span>
+  `;
+}
+
 function getToolRowHTML(toolId) {
   const tool = toolsData[toolId];
   const iconUrl = document.querySelector(`.dock-item[data-tool="${toolId}"] .dock-icon`).src;
   const content = `
-    <img class="tool-row-icon" src="${iconUrl}" alt="">
-    <span class="tool-row-text">
-      <strong>${tool.title}</strong>
-      <span>${tool.tagline}</span>
-    </span>
+    ${getRowTextHTML(iconUrl, tool)}
     <span class="tool-row-version">${getReleaseInfo(toolId).version}</span>
   `;
 
@@ -705,12 +722,24 @@ function getToolRowHTML(toolId) {
   return `<a class="tool-row" href="${tool.launchUrl}">${content}</a>`;
 }
 
+// The label is on a wrapper because Iconify hides the icon itself from screen readers
+function getOtherSiteRowHTML(site) {
+  return `
+    <a class="tool-row" href="${site.url}" target="_blank" rel="noopener">
+      ${getRowTextHTML(site.iconUrl, site)}
+      <span class="tool-row-arrow" role="img" aria-label="Opens in a new tab"><span class="iconify" data-icon="mdi:open-in-new"></span></span>
+    </a>
+  `;
+}
+
 function renderToolList() {
   const rowsByGroup = new Map();
   Object.keys(toolsData).forEach(toolId => {
     const group = getToolGroup(toolsData[toolId]);
     rowsByGroup.set(group, [...(rowsByGroup.get(group) ?? []), `<li>${getToolRowHTML(toolId)}</li>`]);
   });
+
+  rowsByGroup.set('My other sites', otherSites.map(site => `<li>${getOtherSiteRowHTML(site)}</li>`));
 
   const toolGroups = document.getElementById('tool-groups');
   toolGroups.innerHTML = [...rowsByGroup].map(([group, rows]) => `

@@ -780,6 +780,12 @@ body.page-leaving {
     white-space: nowrap;
 }
 
+.tool-row-arrow {
+    display: flex;
+    flex-shrink: 0;
+    font-size: 1.1rem;
+}
+
 /* --- CSS Interactive Visual Mockups --- */
 .preview-visual {
     grid-column: 2;
